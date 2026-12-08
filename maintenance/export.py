@@ -18,6 +18,9 @@ UNITY = {"Assets", "Packages", "ProjectSettings"}
 BLOCKED = {".git", ".github", "artifacts", "Library", "UserSettings", "Logs", "Builds", "secrets", "shared_prefs"}
 PRIVATE_SUFFIXES = {".aab", ".apk", ".db", ".sqlite", ".keystore", ".jks", ".p12", ".pfx", ".key", ".pem", ".log"}
 PRIVATE_NAMES = {"capstone-enrollment-config.json", "telemetry-build.json", "telemetrybuildmetadata.json", "google-services.json", "local.properties", ".env"}
+PRODUCT_ROOTS = UNITY | {"scripts", "server", "tests"}
+INTERNAL_PATHS = {"scripts/README.md", "scripts/fetch-play-rc8.ps1", "server/ANALYTICS.md",
+                  "server/OPERATIONS.md", "server/README.md"}
 WITHHELD_AUDIO = {"GardenTheme.ogg", "GardenNightTheme.ogg", "P24-story.wav"}
 
 
@@ -83,6 +86,14 @@ def main():
         parser.error("Duplicate approved path")
     listed = {os.fsdecode(n) for n in subprocess.check_output(
         ['git', '-C', str(source), 'ls-files', '-co', '--exclude-standard', '-z']).split(b'\0') if n}
+    # A new runtime file may be a dependency of existing code or scenes. Require
+    # an explicit include/exclude decision instead of silently dropping it.
+    undecided = sorted(name for name in listed.difference(names, INTERNAL_PATHS)
+                       if Path(name).parts[0] in PRODUCT_ROOTS
+                       and not name.startswith("scripts/public-evaluation/")
+                       and Path(name).name.removesuffix(".meta") not in WITHHELD_AUDIO)
+    if undecided:
+        parser.error("Review new application, server or test paths before export:\n" + "\n".join(undecided))
     copied = removed = 0
     with tempfile.TemporaryDirectory(dir=out.parent) as temp:
         tree = Path(temp) / "candidate"
