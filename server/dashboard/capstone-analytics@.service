@@ -1,0 +1,29 @@
+[Unit]
+Description=Private Garden analytics (%i)
+After=network.target
+
+[Service]
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/run/capstone-analytics-app/current
+EnvironmentFile=/home/ubuntu/capstone-telemetry/analytics/%i.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m server.analytics_service --port ${DASHBOARD_PORT} --password-file /run/capstone-analytics-app/admin-password $DASHBOARD_SOURCE
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=/home/ubuntu/capstone-telemetry/analytics:/run/capstone-analytics-app
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET
+MemoryMax=192M
+TasksMax=32
+
+[Install]
+WantedBy=multi-user.target

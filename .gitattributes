@@ -1,0 +1,23 @@
+# Unity text assets should remain diffable and mergeable.
+*.unity      text eol=lf
+*.prefab     text eol=lf
+*.asset      text eol=lf
+*.meta       text eol=lf
+*.mat        text eol=lf
+*.anim       text eol=lf
+*.controller text eol=lf
+*.shader     text eol=lf
+*.asmdef     text eol=lf
+*.json       text eol=lf
+*.md         text eol=lf
+*.cs         text eol=lf
+*.sh         text eol=lf
+
+# Store evaluation media directly so source ZIP downloads include all assets.
+*.fbx binary
+*.glb binary
+*.gltf binary
+*.blend binary
+*.png binary
+*.jpg binary
+*.mp4 binary
