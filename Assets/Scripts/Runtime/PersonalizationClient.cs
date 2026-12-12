@@ -44,12 +44,10 @@ namespace CapstoneDesign.Runtime
         {
             get
             {
-                if(!Application.isPlaying)return false;
 #if UNITY_EDITOR
-                if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CAPSTONE_PERSONALIZATION_TEST_ROOT")))return true;
-                if(!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CAPSTONE_SMOKE_SAVE_ROOT")))return false;
+                if(Application.isPlaying && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CAPSTONE_PERSONALIZATION_TEST_ROOT")))return true;
 #endif
-                return AndroidPlatformBridge.InputMode==PlatformInputMode.Live;
+                return false;
             }
         }
         public bool Configured => !localResetBlocked && CollectionContextAllowed && enrollment != null && queue != null && queue.BoundTo(EventQueue.Fingerprint(enrollment.endpoint, enrollment.token));

@@ -43,13 +43,31 @@ namespace CapstoneDesign.Runtime
             return true;
         }
 
-        void ShowPlantReflection(string installation, string plantId, string request)
+        public void MoveDemoPlantToAlbum()
+        {
+            var navigation=transform.root.GetComponent<MockupNavigation>();
+            if (!DebugAccess.Enabled || !SeedActionReady || navigation?.home?.ShowingPlantDemo != true || !SaveActivePracticeDraft()) return;
+            var state=Service.Snapshot;
+            var preview=DebugGardenPlant.For(state);
+            if (preview.Archived || !preview.Recipe.Mature) return;
+            navigation.OpenActivityPanel(rememberTab: false);
+            ShowPlantReflection(state.InstallationId, preview.SourceId, null, preview);
+        }
+
+        bool reflectionFromDemo;
+        void ShowPlantReflection(string installation, string plantId, string request, DebugGardenPlant preview = null)
         {
             const string page = "plant-reflection";
-            bool SamePlant() => CanMoveCurrentPlantToAlbum && Service.CurrentPlantInstanceId == plantId
-                && Service.Snapshot.InstallationId == installation;
+            reflectionFromDemo = preview != null;
+            bool SamePlant()
+            {
+                var state=Service.Snapshot;
+                if (state.InstallationId!=installation) return false;
+                return preview==null ? CanMoveCurrentPlantToAlbum && Service.CurrentPlantInstanceId==plantId
+                    : DebugAccess.Enabled && SeedActionReady && preview.Matches(DebugGardenPlant.For(state));
+            }
             if (!SamePlant()) { ClosePlantReflection(); return; }
-            var root = BeginFigmaPage(page, () => ShowPlantReflection(installation, plantId, request), FigmaMissionUi.Background);
+            var root = BeginFigmaPage(page, () => ShowPlantReflection(installation, plantId, request, preview), FigmaMissionUi.Background);
             var frame = activityFrame;
             FigmaMissionUi.UseGardenShell(frame);
             FigmaHeader(root, "추억으로 남겨요", "");
@@ -97,7 +115,9 @@ namespace CapstoneDesign.Runtime
                 if (!IsPlantPageCurrent(frame, page) || string.IsNullOrEmpty(selectedMood) || !save.interactable) return;
                 if (!SamePlant()) { ClosePlantReflection(); return; }
                 save.interactable = false;
-                if (!Service.MoveCurrentPlantToAlbum(request, plantId, selectedMood, note.text))
+                bool saved = preview==null ? Service.MoveCurrentPlantToAlbum(request, plantId, selectedMood, note.text)
+                    : Service.ArchiveDebugPlant(preview, selectedMood, note.text);
+                if (!saved)
                 {
                     message.text = "저장하지 못했어요. 다시 시도해 주세요.";
                     message.gameObject.SetActive(true);
@@ -108,6 +128,7 @@ namespace CapstoneDesign.Runtime
                 SeedPlantingError = null; seedActionRequest = null;
                 UpdateGarden();
                 ResetCompletedNavigation();
+                plantAlbumPage=0;
                 ShowPlantAlbum();
             }
         }
@@ -115,8 +136,10 @@ namespace CapstoneDesign.Runtime
         void ClosePlantReflection()
         {
             ResetCompletedNavigation();
+            bool demo=reflectionFromDemo && DebugAccess.Enabled;
             ShowHome();
-            GoGarden();
+            if (demo) transform.root.GetComponent<MockupNavigation>()?.ShowPlantDemoGarden();
+            else GoGarden();
         }
 
         public bool ApplyStoredPlantGrowth()

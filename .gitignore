@@ -91,6 +91,7 @@ logcat*.txt
 Assets/Resources/PerformanceTestRunInfo.json*
 Assets/Resources/PerformanceTestRunSettings.json*
 mono_crash.*
+/.assembly-execution.lock
 
 # Private meeting recordings and transcripts must stay outside the public repository.
 /docs/meeting-transcript*

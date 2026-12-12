@@ -477,7 +477,12 @@ namespace CapstoneDesign.Runtime
         {
             if (!SaveFocusDraft() || !FocusReflectionReady(out var session)) return;
             if (focusPracticeClock != null) focusPracticeClock.Pause();
-            if (!IsMissionDebugActive && NeedsPhotoChoice(session)) { ShowMissionPhoto(); return; }
+            if ((!IsMissionDebugActive || activeDemoMissionOrder != null) && NeedsPhotoChoice(session))
+            {
+                if (activeDemoMissionOrder != null) missionDebugPhotoSession = session.SessionId;
+                ShowMissionPhoto();
+                return;
+            }
             HandlePracticeCompletion(session.SessionId, () =>
             {
                 focusDirty = false;
@@ -556,9 +561,18 @@ namespace CapstoneDesign.Runtime
             FigmaMissionUi.Label(root, message, 45, 613.5f, 300, 36, 24, accent, true, TextAnchor.MiddleCenter);
             if (IsMissionDebugActive)
             {
-                FigmaMissionUi.Label(root, "테스트 결과 · 실제 기록에 반영되지 않아요", 24, 662, 342, 28, 14, FocusMuted(mission), false, TextAnchor.UpperCenter);
-                FigmaMissionUi.Button(root, "다른 P/M 테스트", 24, 706, 342, 48, ShowMissionDebugPicker, Color.clear, accent, 16).name = "Focus.DebugAgain";
-                FigmaMissionUi.Button(root, "테스트 종료", 24, 764, 342, 52, ShowHome, accent).name = "Focus.DebugExit";
+                string progress = activeDemoMissionOrder == null ? "테스트 결과" : $"{DemoDayLabel(demoMissionIndex)} · 시연 {demoMissionIndex + 1}/{DemoMissionCount} 완료";
+                FigmaMissionUi.Label(root, progress + " · 실제 기록에 반영되지 않아요", 24, 662, 342, 28, 14, FocusMuted(mission), false, TextAnchor.UpperCenter);
+                if (activeDemoMissionOrder == null)
+                    FigmaMissionUi.Button(root, "다른 P/M 테스트", 24, 706, 342, 48, ShowMissionDebugPicker, Color.clear, accent, 16).name = "Focus.DebugAgain";
+                else if (demoMissionIndex + 1 < DemoMissionCount)
+                    FigmaMissionUi.Button(root, $"다음 · {DemoDayLabel(demoMissionIndex + 1)} {activeDemoMissionOrder[demoMissionIndex + 1]}", 24, 706, 342, 48,
+                        () => AdvanceDemoMissionOrder(root, completedSessionId), Color.clear, accent, 16).name = "Focus.DebugNext";
+                FigmaMissionUi.Button(root, activeDemoMissionOrder == null ? "테스트 종료" : "시연 마치기", 24, 764, 342, 52, () =>
+                {
+                    if (root != null && root.gameObject == view && screen == "focus-complete"
+                        && IsMissionDebugActive && sessionId == completedSessionId) ShowHome();
+                }, accent).name = "Focus.DebugExit";
                 FocusEnter(root);
                 return;
             }

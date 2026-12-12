@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import os
 from contextlib import closing
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sqlite3
@@ -69,44 +70,69 @@ def build_handler(database, password, *, demo=False, fixed_time=None):
             if url.path == view.BASE + "site.css":
                 self.send_body(200, css, "text/css; charset=utf-8")
                 return
+            if url.path == view.NOTIFICATION_DEMO:
+                from server.analytics_demo import evening_notification_example
+                self.send_body(200, view.notification_demo_page(evening_notification_example()), "text/html; charset=utf-8")
+                return
             if url.path not in ("/", "/analytics", view.BASE):
                 self.send_body(404, "페이지를 찾을 수 없습니다.")
                 return
             try:
-                params = parse_qs(url.query, keep_blank_values=True, max_num_fields=5)
-                if not set(params) <= {"page", "id", "days", "p", "a"} or any(len(v) != 1 for v in params.values()):
+                params = parse_qs(url.query, keep_blank_values=True, max_num_fields=6)
+                if not set(params) <= {"page", "id", "days", "p", "a", "end"} or any(len(v) != 1 for v in params.values()):
                     raise ValueError()
                 q = {k: v[0] for k, v in params.items()}
-                days = int(q.get("days", 14))
-                offset, alarm_offset = int(q.get("p", 1)), int(q.get("a", 1))
-                if days not in (7, 14, 30) or min(offset, alarm_offset) < 1 or q.get("page", "") not in ("", "people"):
+                end = q.get("end")
+                end_day = date.fromisoformat(end) if end is not None else None
+                if end_day and (end_day.isoformat() != end or end_day.year < 1970):
                     raise ValueError()
+                days = int(q.get("days", view.MAX_CHART_DAYS))
+                offset, alarm_offset = int(q.get("p", 1)), int(q.get("a", 1))
+                page_name = q.get("page", "")
+                if days not in (7, 14, view.MAX_CHART_DAYS, 30) or min(offset, alarm_offset) < 1 or page_name not in ("", "people", "notification"):
+                    raise ValueError()
+                if page_name == "notification" and "id" not in q:
+                    raise ValueError()
+                if page_name == "notification":
+                    days = min(days, view.MAX_CHART_DAYS)
             except ValueError:
                 self.send_body(400, "조회 조건을 확인해 주세요.")
                 return
             try:
                 if demo:
                     from server import analytics_demo
-                    db = analytics_demo.sample_database()
                     now = analytics_demo.AS_OF
                 else:
-                    db = sqlite3.connect(database.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)
                     now = fixed_time if fixed_time is not None else int(time.time()*1000)
+                if end_day:
+                    if end_day > analytics.clock_day(now):
+                        self.send_body(400, "집계 기준일은 오늘까지 선택할 수 있습니다.")
+                        return
+                    midnight = datetime.combine(end_day, datetime.min.time(), analytics.KST)
+                    now = min(now, int(midnight.timestamp()) * 1000 + analytics.DAY - 1)
+                db = (analytics_demo.sample_database(include_unassigned=True) if demo else
+                      sqlite3.connect(database.resolve().as_uri()+"?mode=ro", uri=True, timeout=2))
                 with closing(db):
                     db.execute("PRAGMA query_only=ON")
                     db.execute("BEGIN")
-                    people = analytics.roster(db, alias_key)
+                    people = analytics.roster(db, alias_key, now)
                     alias = q.get("id")
                     if alias is not None:
                         if alias not in people:
                             self.send_body(404, "참여자를 찾을 수 없습니다.")
                             return
                         data = analytics.participant(db, people[alias], now, days)
-                        page = view.individual_page(alias, people[alias], data, days, offset, alarm_offset, now, demo)
-                    elif q.get("page") == "people":
-                        page = view.people_page(people, now, demo)
+                        group = analytics.observed_group(db, people[alias], now)
+                        if page_name == "notification":
+                            page = view.notification_page(alias, data, days, demo, group)
+                        else:
+                            page = view.individual_page(alias, group, data, days, offset, alarm_offset, now, demo, end)
                     else:
-                        page = view.overview_page(people, analytics.overview(db, people, now), now, demo)
+                        groups = {key: analytics.observed_group(db, person, now) for key, person in people.items()}
+                        if page_name == "people":
+                            page = view.people_page(people, groups, now, demo, end)
+                        else:
+                            page = view.overview_page(people, groups, analytics.overview(db, people, now), now, demo, end)
             except (sqlite3.Error, ValueError, KeyError, OSError):
                 self.send_body(503, "분석 자료를 읽을 수 없습니다. 잠시 후 다시 확인해 주세요.")
                 return

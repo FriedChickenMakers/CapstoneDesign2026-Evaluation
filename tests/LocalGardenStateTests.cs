@@ -150,7 +150,7 @@ class Tests
     }
     static void TestCoins()
     {
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // WeekOneQuestDemo gates access at runtime. Both builds use the same wallet transaction.
         var clock = new Clock(); var store = new Store();
         using (var service = Service(store, clock, null, new LegacySnapshot { Nutrient = 37, GardenXp = 9, Growth = .2f }))
         {
@@ -208,10 +208,6 @@ class Tests
                 Assert(service.Open() && StateCodec.Encode(service.Snapshot) == saved, "real test credit file restores exactly");
         }
         finally { Directory.Delete(dir, true); }
-#else
-        Assert(typeof(GardenStateService).GetMethod("AddTestCoins") == null,
-            "test nutrient command is excluded from a release compilation");
-#endif
     }
     static void FileTests(Clock clock)
     {

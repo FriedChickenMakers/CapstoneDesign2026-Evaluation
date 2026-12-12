@@ -1,5 +1,8 @@
 Assets/Scripts/Runtime/StudyAssignment.cs
+Assets/Scripts/Runtime/AndroidPlatformModels.cs
+Assets/Scripts/Runtime/WalkingPersonalization.cs
 Assets/Scripts/Runtime/LocalGardenState.cs
+Assets/Scripts/Runtime/DebugGardenPlant.cs
 Assets/Scripts/Runtime/GardenEconomyPolicy.cs
 Assets/Scripts/Runtime/FocusMissionCatalog.cs
 Assets/Scripts/Runtime/FocusMissionCatalog.TextureHistory.cs

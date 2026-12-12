@@ -25,6 +25,15 @@ static class AllMissionFlowTests
     static string Drawing()=>FocusDrawingData.Encode(new List<List<FocusDrawingPoint>>{new List<FocusDrawingPoint>{new FocusDrawingPoint(1,2),new FocusDrawingPoint(31,40),new FocusDrawingPoint(60,61)}});
     static GardenStateService Perform(GardenStateService service,AllMissionStore store,AllMissionClock clock,string id,FocusMissionDefinition mission,int order=0)
     {
+        if(service.CanBuySeed)
+        {
+            string previous=service.CurrentPlantInstanceId;
+            string before=StateCodec.Encode(service.Snapshot);
+            Check(!service.BeginFocusSession(id,mission.Code,order)&&StateCodec.Encode(service.Snapshot)==before,
+                "A completed plant blocks starting the next mission without changing state");
+            Check(service.BuySeed("synthetic-seed-"+id,previous,GardenSeedPolicy.Recommendation(service.Snapshot))
+                &&service.CurrentPlantInstanceId!=previous,"Continue the course with a new plant: "+service.LastError);
+        }
         Check(service.BeginFocusSession(id,mission.Code,order),"begin "+mission.Code+" "+service.LastError);Check(service.StartSession(id),"start "+mission.Code);
         if(mission.Code=="M15")
         {

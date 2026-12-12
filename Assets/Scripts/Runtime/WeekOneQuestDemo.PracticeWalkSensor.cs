@@ -12,6 +12,7 @@ namespace CapstoneDesign.Runtime
         float nextPracticeWalkPoll, nextPracticeWalkStart;
         PracticeWalkSensorSnapshot practiceWalkReading;
         bool practiceWalkGoalApplied;
+        bool demoPreservesWalkSensor;
 
         bool UsesPracticeWalkSensor(ActivitySession session)
             => UsesLiveWalkingInput && WalkingPersonalization.IsPracticeWalk(session);
@@ -20,7 +21,7 @@ namespace CapstoneDesign.Runtime
         // Counting outside Unity requires the native service used by non-Play builds.
         void TickPracticeWalkSensor()
         {
-            if (stepSyncPaused) return;
+            if (stepSyncPaused || demoPreservesWalkSensor) return;
 #if CAPSTONE_PLAY_DISTRIBUTION
             if (!Application.isFocused) { StopPracticeWalkSensor(); return; }
 #endif

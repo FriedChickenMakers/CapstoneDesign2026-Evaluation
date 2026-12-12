@@ -1,6 +1,6 @@
 # 마음의 정원 · 캡스톤 평가용 소스
 
-마음챙김 실습과 정원 성장을 연결하는 Android 앱입니다. 1.0-rc9 평가 대상의 Unity 프로젝트와 Android 플러그인, 함께 검토한 서버·분석 코드와 합성 테스트를 담았습니다.
+마음챙김 실습과 정원 성장을 연결하는 Android 앱입니다. 1.0-rc12 평가 대상의 Unity 프로젝트와 Android 플러그인, 함께 검토한 서버·분석 코드와 합성 테스트를 담았습니다.
 
 | 평가할 기능 | 소스 위치 |
 |---|---|
@@ -20,9 +20,41 @@ cd CapstoneDesign2026-Evaluation
 UNITY_BIN="/path/to/Unity/Editor/Unity" bash scripts/build-android.sh
 ```
 
-Editor에서는 **Capstone → Evaluation → Build Android APK**를 사용합니다. 결과는 `Builds/mind-garden-evaluation.apk`입니다. 첫 빌드에는 공개 Unity·Gradle 의존성을 다운로드할 인터넷 연결과 Unity 라이선스가 필요합니다. Android 도구가 빌드하는 컴퓨터의 기본 디버그 키로 서명합니다. 앱 ID는 `com.capstonedesign2026.evaluation`이며 참가자용 베타 앱과 별도로 설치됩니다. 평가본은 운영 참가자 자동 등록 설정을 읽거나 번들에 넣지 않습니다.
+Editor에서는 빌드 대상을 Android로 전환하고 **Capstone → Evaluation → Build Android APK**를 사용합니다. 결과는 `Builds/mind-garden-evaluation.apk`입니다. 첫 빌드에는 공개 Unity·Gradle 의존성을 다운로드할 인터넷 연결과 Unity 라이선스가 필요합니다. Android 도구가 빌드하는 컴퓨터의 기본 디버그 키로 서명합니다. 앱 ID는 `com.capstonedesign2026.evaluation`이며 참가자용 베타 앱과 별도로 설치됩니다. 평가본은 운영 참가자 자동 등록 설정을 읽거나 번들에 넣지 않습니다.
 
-개발 변경을 평가용 저장소에 반영하는 절차는 [평가본 갱신 문서](maintenance/README.md)에 있습니다.
+**Capstone Mockup**, **Capstone Prototype** 메뉴와 개발용 전체 QA에는 이전 배포판의 시연 제한과 원본 음원을 확인하는 항목이 남아 있습니다. 평가본은 위 **Evaluation** 메뉴와 아래 개별 검사로 확인합니다.
+
+## 휴대폰에서 시연하기
+
+ARM64 Android 기기에 APK를 복사해 설치하거나, USB 디버깅으로 연결한 기기 한 대에 다음 명령으로 설치합니다.
+
+```bash
+adb install -r Builds/mind-garden-evaluation.apk
+```
+
+1. 평소처럼 정원과 미션을 이용하거나, 설정에서 **디버그 모드**를 켭니다. 평가용 APK에서는 비밀번호가 필요 없습니다.
+2. **첫 3일 미션 시연 순서 → 저장하고 시연 시작**을 선택합니다. 기본 순서는 1일차 P22·M03, 2일차 P08·M14, 3일차 P24·M11입니다. P24는 **이야기 글 보기**로 진행할 수 있습니다.
+3. **시연 마치기**로 돌아옵니다. 설정의 **식물 성장·잎 기록 시연**과 **정원의 시간**에서 성장 과정과 낮·밤을 확인할 수 있습니다.
+
+평가용 APK는 운영 서버 등록, 설문 참여코드, Google Play 베타 업데이트 안내를 사용하지 않습니다. 서버 연결 없이 시연할 수 있으며 실제 참가자의 추천 정책이나 실험 배정은 내려받지 않습니다.
+
+## 관리자 콘솔 시연 (선택)
+
+Linux 또는 macOS에서 저장소 루트로 이동해 다음 명령을 실행합니다. Python 3으로 합성 자료만 메모리에 생성합니다. 평가용 앱과 별도로 실행되며 휴대폰의 활동은 여기에 나타나지 않습니다.
+
+```bash
+(
+  set -eu
+  demo_dir=$(mktemp -d)
+  trap 'rm -f "$demo_dir/password" && rmdir "$demo_dir"' EXIT
+  umask 077
+  python3 -c 'import secrets; print(secrets.token_urlsafe(36))' > "$demo_dir/password"
+  cat "$demo_dir/password"
+  python3 -m server.analytics_service --demo --port 8193 --password-file "$demo_dir/password"
+)
+```
+
+같은 컴퓨터에서 [관리자 콘솔](http://127.0.0.1:8193/analytics/)을 열고 사용자 이름 `admin`과 터미널에 표시된 임시 비밀번호로 접속합니다. 참여자별 활동과 알림 그래프를 확인한 뒤 터미널에서 Ctrl+C로 종료합니다.
 
 ## 확인 방법
 
@@ -39,6 +71,7 @@ Unity 설치에 포함된 Mono 경로를 `UNITY_MONO_ROOT`로 지정하면 Edito
 python3 scripts/test-procedural-plants.py
 bash scripts/test-personalization.sh
 bash scripts/test-mission-recommendation.sh
+bash scripts/test-debug-garden-plant.sh
 ```
 
 ## 평가용 사본의 차이
@@ -46,3 +79,5 @@ bash scripts/test-mission-recommendation.sh
 운영 환경의 참가 등록 설정과 서명 키, 참여자 자료, 운영 설문과 문의 링크, 실제 시연 비밀번호 검증값은 제외했습니다. 독립 실행용 서버 검사에는 합성 데이터를 사용합니다. 배경 음악 두 곡과 P24 낭독의 원본 재배포 범위는 미확인으로, 이 사본에서는 해당 음원이 재생되지 않습니다. 원래 음원이 쓰이는 위치는 `docs/AUDIO_CUES.md`에 기록돼 있습니다.
 
 텍스처·모델·글꼴·효과음에 동봉된 개별 라이선스와 저작권 고지를 유지합니다. 글꼴은 `docs/UI_FONT_ATTRIBUTION.md`, 효과음은 `Assets/Resources/Audio/Sfx/THIRD_PARTY_AUDIO.txt`에서 출처를 확인할 수 있습니다.
+
+개발 변경을 평가용 저장소에 반영하는 절차는 [평가본 갱신 문서](maintenance/README.md)에 있습니다.

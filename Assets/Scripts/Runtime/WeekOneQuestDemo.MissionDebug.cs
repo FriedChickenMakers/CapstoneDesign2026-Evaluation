@@ -26,7 +26,7 @@ namespace CapstoneDesign.Runtime
             ClearMissionDebugPresentation();
             var root = BeginFigmaPage("mission-debug-picker", ShowMissionDebugPicker, FigmaMissionUi.Background);
             FigmaHeader(root, "미션 테스트", "개발용 · 실제 기록에는 반영되지 않아요.");
-            var body = FigmaScroll(root, 132, 550, 884);
+            var body = FigmaScroll(root, 132, 550, 948);
             FigmaMissionUi.Label(body, "기본 미션", 24, 8, 342, 28, 18, null, true);
             BuildMissionDebugGrid(root, body, "P", 28, 48);
             FigmaMissionUi.Label(body, "추가 미션", 24, 448, 342, 28, 18, null, true);
@@ -36,6 +36,10 @@ namespace CapstoneDesign.Runtime
             {
                 if (MissionDebugPickerIsCurrent(root)) OpenMissionDebug("M03", true);
             }).name = "Focus.Debug.Photo";
+            FigmaMissionUi.Button(body, "첫 3일 미션 시연 순서", 24, 878, 342, 48, () =>
+            {
+                if (MissionDebugPickerIsCurrent(root)) ShowMissionDemoSequenceEditor();
+            }).name = "Focus.Debug.Order";
             FigmaMissionUi.Button(root, "테스트 닫기", 24, 730, 342, 56, () =>
             {
                 if (!MissionDebugPickerIsCurrent(root)) return;
@@ -47,7 +51,7 @@ namespace CapstoneDesign.Runtime
 
         public void StartMissionDebug(string code) => OpenMissionDebug(code, false);
 
-        void OpenMissionDebug(string code, bool photoScreen)
+        void OpenMissionDebug(string code, bool photoScreen, string[] order = null, int orderIndex = 0)
         {
             if (!DebugAccess.Enabled || !opened || presentingPracticeGrowthSession != null) return;
             var mission = FocusMissionCatalog.Find((code ?? "").Trim().ToUpperInvariant());
@@ -60,7 +64,10 @@ namespace CapstoneDesign.Runtime
             {
                 // Build the complete sandbox before replacing anything owned by the
                 // live presenter. No file store or platform provider participates.
-                bool liveWalking = CanUseLiveWalkingInput(Application.platform == RuntimePlatform.Android,
+                // The device has a single practice step counter. A rehearsal must
+                // leave a real P22 walk counting under its original session ID.
+                bool keepWalk = order != null && (practiceWalkSession != null || Service.GetActivePracticeWalk() != null);
+                bool liveWalking = !(keepWalk && mission.Code == "P22") && CanUseLiveWalkingInput(Application.platform == RuntimePlatform.Android,
                     AndroidPlatformBridge.InputMode, true, preview, mode, mission.Id);
                 candidate = CreateMissionDebugService(mission, out string debugSession, liveWalking);
                 if (photoScreen)
@@ -76,8 +83,11 @@ namespace CapstoneDesign.Runtime
                 string originalMode = mode, originalSession = sessionId, originalError = error;
                 var originalHealth = PreviewHealth;
                 ClearMissionDebugPresentation();
-                StopPracticeWalkSensor();
+                if (!keepWalk) StopPracticeWalkSensor();
                 missionDebugOriginalService = originalService;
+                demoPreservesWalkSensor = keepWalk;
+                activeDemoMissionOrder = order;
+                demoMissionIndex = orderIndex;
                 missionDebugOriginalPreview = originalPreview;
                 missionDebugOriginalMode = originalMode;
                 missionDebugOriginalHealth = originalHealth;
@@ -131,7 +141,7 @@ namespace CapstoneDesign.Runtime
         public void RestoreMissionDebug(bool refreshGarden = true)
         {
             if (!IsMissionDebugActive) return;
-            StopPracticeWalkSensor();
+            if (!demoPreservesWalkSensor) StopPracticeWalkSensor();
             var sandbox = Service;
             try
             {
@@ -157,6 +167,9 @@ namespace CapstoneDesign.Runtime
                 sessionId = missionDebugOriginalSession;
                 error = missionDebugOriginalError;
                 missionDebugOriginalService = null;
+                demoPreservesWalkSensor = false;
+                activeDemoMissionOrder = null;
+                demoMissionIndex = 0;
                 missionDebugUsesLiveWalking = false;
                 missionDebugOriginalHealth = null;
                 missionDebugOriginalMode = missionDebugOriginalSession = missionDebugOriginalError = null;

@@ -246,7 +246,7 @@ namespace CapstoneDesign.Runtime
                 keyboard.Accent = FigmaMissionUi.Green;
                 keyboard.Save = () => SaveDailyEmotionUiDraft();
                 y += 124;
-                y += DailyEmotionText(body, IsPendingDemoLeaf(record.Id) ? "시연 · 코인 없이 저장해요. 씨앗은 잎이 자라면 기록을 보여줘요." : "완료하면 기억 잎 1개 · " + GardenEconomyPolicy.EmotionRecordCoins + "코인\n다음 날 오전 4시까지 작성할 수 있어요.", y, 14, FigmaMissionUi.Muted);
+                y += DailyEmotionText(body, IsPendingDemoLeaf(record.Id) ? "잎이 자라면 기록을 볼 수 있어요." : "완료하면 기억 잎 1개 · " + GardenEconomyPolicy.EmotionRecordCoins + "코인\n다음 날 오전 4시까지 작성할 수 있어요.", y, 14, FigmaMissionUi.Muted);
                 dailyEmotionSaveButton = FigmaMissionUi.Button(footer, "메모 남기고 완료", 100, 10, 266, 56,
                     () => CompleteDailyEmotionUi(frame, record.Id));
                 dailyEmotionSaveButton.name = "DailyEmotion.Save";

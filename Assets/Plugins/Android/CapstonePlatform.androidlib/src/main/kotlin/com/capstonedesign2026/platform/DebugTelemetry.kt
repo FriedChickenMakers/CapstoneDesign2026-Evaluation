@@ -9,7 +9,7 @@ import org.json.JSONObject
 internal object DebugTelemetry {
     private fun prefs(c: Context) = c.getSharedPreferences("capstone_debug_telemetry", Context.MODE_PRIVATE)
     @Synchronized fun configure(c: Context, enabled: Boolean, qa: Boolean, build: String): String {
-        if (!build.matches(Regex("[A-Za-z0-9._-]{1,80}"))) return "{\"ok\":false}"
+        if (qa != enabled || !build.matches(Regex("[A-Za-z0-9._-]{1,80}"))) return "{\"ok\":false}"
         val current=prefs(c)
         if(current.getBoolean("enabled",false)==enabled && current.getBoolean("qa",false)==(enabled && qa) && current.getString("build","")==build)return "{\"ok\":true}"
         val ok = prefs(c).edit().putBoolean("enabled", enabled).putBoolean("qa", enabled && qa).putString("build", build).commit()
@@ -21,11 +21,12 @@ internal object DebugTelemetry {
     @Synchronized fun opened(id: String) { notification=id; notificationVisit=""; notificationUntil=SystemClock.elapsedRealtime()+60000 }
     fun context(c: Context): JSONObject {
         val p=prefs(c)
+        val debug=p.getBoolean("enabled",false)
         val visit=JSONObject(MeasurementAppVisits.current())
         val visitKey=if(visit.optBoolean("foreground"))visit.optString("visit_key","") else ""
         if(notificationVisit.isEmpty() && visitKey.isNotEmpty() && SystemClock.elapsedRealtime()<=notificationUntil)notificationVisit=visitKey
-        return JSONObject().put("version",2).put("classified",true).put("qa",p.getBoolean("qa",false))
-            .put("debug",p.getBoolean("enabled",false)).put("visit_id",if(visit.optBoolean("foreground"))visit.optString("visit_key","") else "")
+        return JSONObject().put("version",2).put("classified",true).put("qa",debug)
+            .put("debug",debug).put("visit_id",if(visit.optBoolean("foreground"))visit.optString("visit_key","") else "")
             .put("source_notification_id",if(visitKey.isNotEmpty() && visitKey==notificationVisit)notification else "")
             .put("build_id",p.getString("build","unknown")).put("os_api",Build.VERSION.SDK_INT)
     }

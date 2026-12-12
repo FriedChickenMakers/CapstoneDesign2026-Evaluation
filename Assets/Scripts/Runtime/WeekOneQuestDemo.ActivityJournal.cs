@@ -72,6 +72,9 @@ namespace CapstoneDesign.Runtime
             if (!opened || IsMissionDebugActive) return;
             var state = Service.Snapshot;
             var index = ActivityJournal.Build(state, Service.CurrentTimeZone);
+            var demoPhotos = state.DebugPlantAlbum.Where(photo => DebugAccess.Enabled)
+                .OrderByDescending(photo => photo.Reflection.CreatedUtc, StringComparer.Ordinal)
+                .ToLookup(photo => photo.SavedCycleId);
             var today = JournalToday();
             if (activityJournalMonth == default) activityJournalMonth = new DateTime(today.Year, today.Month, 1);
             var root = BeginFigmaPage(ActivityJournalScreen, () => RenderActivityJournal(), FigmaMissionUi.Background, true, "기록");
@@ -137,7 +140,7 @@ namespace CapstoneDesign.Runtime
                 FigmaMissionUi.Label(button.transform, number.ToString(CultureInfo.InvariantCulture), 0, 2, cellWidth, 23,
                     15, FigmaMissionUi.Green, selected || day == today, TextAnchor.MiddleCenter);
                 RectTransform sproutRect = null;
-                if (index.ForDate(key).Count > 0)
+                if (index.ForDate(key).Count > 0 || demoPhotos.Contains(key))
                 {
                     var sprout = GardenUi.Icon(button.transform, PrototypeUiIcon.Symbol.Garden, .5f, .5f, 0, 0);
                     sprout.name = "ActivityJournal.Sprout." + key; sprout.rectTransform.sizeDelta = new Vector2(20, 20);
@@ -168,7 +171,8 @@ namespace CapstoneDesign.Runtime
             scroll.viewport = viewport; scroll.content = body; scroll.horizontal = false;
             scroll.movementType = ScrollRect.MovementType.Clamped; scroll.scrollSensitivity = 30;
             pageViewport = viewport.gameObject;
-            float recordsHeight = BuildActivityJournalDay(body, state, selectedDay, current);
+            var dayPhotos = demoPhotos[selectedDay.DateKey].ToArray();
+            float recordsHeight = BuildActivityJournalDay(body, state, selectedDay, dayPhotos, current);
             body.sizeDelta = new Vector2(342, recordsHeight);
             var track = FigmaMissionUi.Box(viewport, "ActivityJournal.Scrollbar", 336, 4, 3, 172, GardenSagePalette.Border, 2);
             track.anchorMin = new Vector2(1, 0); track.anchorMax = Vector2.one;
@@ -184,7 +188,7 @@ namespace CapstoneDesign.Runtime
             var layout = root.gameObject.AddComponent<ActivityJournalLayout>();
             layout.Calendar = calendar; layout.DayCard = card; layout.List = viewport;
             layout.Weeks = weeks; layout.Cells = dayCells.ToArray(); layout.Notice = notice;
-            layout.Empty = selectedDay.Count == 0;
+            layout.Empty = selectedDay.Count == 0 && dayPhotos.Length == 0;
             layout.Navigation = root.GetComponentInChildren<MissionBottomNavigation>().GetComponent<RectTransform>();
             layout.Refresh();
             Canvas.ForceUpdateCanvases();
@@ -192,13 +196,23 @@ namespace CapstoneDesign.Runtime
             scroll.verticalNormalizedPosition = revealDay ? 1 : Mathf.Clamp01(activityJournalScroll);
         }
 
-        float BuildActivityJournalDay(RectTransform body, GardenState state, ActivityJournalDay day, Func<bool> current)
+        float BuildActivityJournalDay(RectTransform body, GardenState state, ActivityJournalDay day, DebugGardenPhoto[] photos, Func<bool> current)
         {
             var sessions = state.Sessions.GroupBy(session => session.SessionId).ToDictionary(group => group.Key, group => group.First());
             var emotions = state.DailyEmotionRecords.GroupBy(record => record.Id).ToDictionary(group => group.Key, group => group.First());
             var card = body;
             float rowY = 0;
-            if (day.Count == 0)
+            foreach (var photo in photos)
+            {
+                rowY += BuildActivityJournalRow(card, "ActivityJournal.PlantPhoto." + photo.Id,
+                    GardenPlantVisuals.SpeciesName(photo.Plant.Recipe), "식물 사진 · " + photo.Reflection.Mood, rowY, () => {
+                        if (!current() || !DebugAccess.Enabled) return;
+                        RememberActivityJournalScroll();
+                        pageHistory.RemoveAll(page => page.Key == "plant-photo:" + photo.Id);
+                        ShowPlantPhoto(photo.Id);
+                    }) + 8;
+            }
+            if (day.Count == 0 && photos.Length == 0)
             {
                 FigmaMissionUi.Label(card, "이 날짜에 남긴 기록이 없어요.", 16, rowY, 310, 48, 17, FigmaMissionUi.Muted)
                     .name = "ActivityJournal.Empty";

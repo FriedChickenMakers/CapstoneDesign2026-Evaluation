@@ -37,10 +37,31 @@ def public_text(name, text, version):
                             "# Store evaluation media directly so source ZIP downloads include all assets.")
         return text.replace("filter=lfs diff=lfs merge=lfs -text", "binary")
     if name.endswith("/DebugAccess.cs"):
-        text = replace_one(text, r'(const string Verifier=)"[a-f0-9]{64}"', r'\1""')
-        return replace_one(text, r'if\(value==null \|\| value.Length!=8\)', 'if(Verifier.Length!=64 || value==null || value.Length!=8)')
+        # The isolated evaluation app needs no beta PIN. Preserve the Editor
+        # validation hooks and the normal opt-in toggle for local demo tools.
+        text = replace_one(text, r'^using System.Security.Cryptography;\nusing System.Text;\n', '')
+        text = replace_one(text, r'^        const string Verifier="[a-f0-9]{64}";\n', '')
+        text = replace_one(text, r'^            if\(value==null \|\| value.Length!=8\)[\s\S]*?^        \}',
+                           '            return false;\n        }')
+        return replace_one(text, r'^            return PlayerPrefs.GetInt\(key,fallback\);$',
+                           '            if(key==AuthorizedKey)return 1; // Local evaluation tools\n'
+                           '            return PlayerPrefs.GetInt(key,fallback);')
+    if name.endswith("/PersonalizationClient.cs"):
+        # No enrollment lookup or retry loop on the evaluator's device.
+        return replace_one(text, r'(static bool CollectionContextAllowed\s*\{\s*get\s*\{\n)[\s\S]+?InputMode==PlatformInputMode.Live;$',
+                           r'\1#if UNITY_EDITOR\n'
+                           '                if(Application.isPlaying && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CAPSTONE_PERSONALIZATION_TEST_ROOT")))return true;\n'
+                           '#endif\n                return false;')
+    if name.endswith("/MockupApplication.cs"):
+        text = replace_one(text, r'^#if UNITY_ANDROID && !UNITY_EDITOR && CAPSTONE_PLAY_DISTRIBUTION\n'
+                           r' +if \(Application.isPlaying\) AndroidPlatformBridge.InitializePlayUpdatePrompt\(\);\n#endif\n', '')
+        return replace_one(text, r'^            ParticipantCodeBadge.Ensure\(transform\);$',
+                           r'#if UNITY_EDITOR\n\g<0>\n#endif')
     if name.endswith("/SensorRawDisplay.cs"):
-        return replace_one(text, r'            RowControl\(content, "문의 및 오류제보", [^\n]*\n[^\n]*\n *\.name = "Settings.ContactSupport";\n\n', '')
+        text = replace_one(text, r'            RowControl\(content, "문의 및 오류제보", [^\n]*\n[^\n]*\n *\.name = "Settings.ContactSupport";\n\n', '')
+        return replace_one(text, r'^            Transform participation = Section\(content, "Participant code section",[\s\S]*?'
+                           r'participantCodeCopyLabel = participantCodeCopy.GetComponentInChildren<Text>\(\);$',
+                           r'#if UNITY_EDITOR\n\g<0>\n#endif')
     if name.endswith("/GardenMusicProfile.asset"):
         for key in ("homeGarden", "activity", "settings", "night"):
             text = replace_one(text, rf'^(  {key}: )\{{fileID: 8300000, guid: [a-f0-9]{{32}}, type: 3\}}$', r'\1{fileID: 0}')
@@ -55,8 +76,6 @@ def public_text(name, text, version):
             (r'^  androidUseCustomKeystore: [01]$', '  androidUseCustomKeystore: 0'),
         ]:
             text = replace_one(text, pattern, replacement)
-    if name == "scripts/test-mission-recommendation.sh" and 'WalkingPersonalization.cs' not in text:
-        text = replace_one(text, r'^garden_extra_sources=\(', 'garden_extra_sources=(Assets/Scripts/Runtime/AndroidPlatformModels.cs Assets/Scripts/Runtime/WalkingPersonalization.cs ')
     return text
 
 
@@ -116,7 +135,7 @@ def main():
             dst.parent.mkdir(parents=True, exist_ok=True)
             if name in {'.gitattributes', 'Assets/Scripts/Runtime/DebugAccess.cs', 'Assets/Scripts/Runtime/SensorRawDisplay.cs',
                         'Assets/Resources/Audio/GardenMusicProfile.asset', 'ProjectSettings/ProjectSettings.asset',
-                        'scripts/test-mission-recommendation.sh'}:
+                        'Assets/Scripts/Runtime/MockupApplication.cs', 'Assets/Scripts/Runtime/PersonalizationClient.cs'}:
                 dst.write_text(public_text(name, src.read_text(), args.version))
                 shutil.copymode(src, dst)
             else:

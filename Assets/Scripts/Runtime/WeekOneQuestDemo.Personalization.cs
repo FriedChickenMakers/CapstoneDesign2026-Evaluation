@@ -57,7 +57,7 @@ namespace CapstoneDesign.Runtime
         {
             // Real step values used in a temporary walking test must never
             // leave that in-memory sandbox, including its completion screen.
-            if(IsMissionDebugActive && (!DebugAccess.Qa || missionDebugUsesLiveWalking || missionDebugPhotoSession!=null))return;
+            if(IsMissionDebugActive && (activeDemoMissionOrder!=null || !DebugAccess.Qa || missionDebugUsesLiveWalking || missionDebugPhotoSession!=null))return;
             if(!opened || preview && !IsMissionDebugActive || !Application.isPlaying || (!force && Time.unscaledTime<nextOptionalObservation))return;
             nextOptionalObservation=Time.unscaledTime+3;
             var client=PersonalizationClient.Instance;

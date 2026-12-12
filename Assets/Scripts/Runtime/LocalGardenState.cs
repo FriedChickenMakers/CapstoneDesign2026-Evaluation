@@ -395,6 +395,9 @@ namespace CapstoneDesign.Runtime.LocalState
     {
         public List<PhotoRewardReceipt> PhotoRewards=new List<PhotoRewardReceipt>();
         public long PrivacyRevision;
+        public DebugGardenPlant DebugPlant;
+        public List<DebugGardenPhoto> DebugPlantAlbum = new List<DebugGardenPhoto>();
+        public bool ShouldSerializeDebugPlantAlbum() => DebugPlantAlbum.Count > 0;
         internal GardenState Copy() => (GardenState)MemberwiseClone();
         public int SchemaVersion = 1;
         public bool MigrationCompleted;
@@ -470,12 +473,49 @@ namespace CapstoneDesign.Runtime.LocalState
                 var document=new System.Xml.XmlDocument { XmlResolver=null }; document.Load(reader);
                 foreach(var required in new[]{"SchemaVersion","MigrationCompleted","InstallationId","Nutrient","NextCourseOrder","LastCycleId","LegacyCompletedUnknownDate","UnlockIds","CompletedCourseIds","RewardReceipts","PurchaseReceipts","DailyDecisions","Sessions","Environments","Plants","DiscoveredAnimalIds"})
                     if(document.DocumentElement==null || document.DocumentElement[required]==null) throw new InvalidDataException("State field missing: "+required);
+                var album = document.DocumentElement["DebugPlantAlbum"];
+                if (album != null) document.DocumentElement.RemoveChild(album);
                 GardenState state;
-                using(var nodes=new System.Xml.XmlNodeReader(document)) state=(GardenState)new XmlSerializer(typeof(GardenState)).Deserialize(nodes);
+                try { state = ReadXml(document); }
+                catch (InvalidOperationException) when (document.DocumentElement["DebugPlant"] != null)
+                {
+                    // A malformed optional preview must not prevent recovery of the ordinary garden.
+                    document.DocumentElement.RemoveChild(document.DocumentElement["DebugPlant"]);
+                    state = ReadXml(document);
+                }
+                if (state.DebugPlant != null)
+                {
+                    try { state.DebugPlant.Validate(); }
+                    catch (Exception ex) when (ex is InvalidDataException || ex is ArgumentException
+                        || ex is InvalidOperationException || ex is NullReferenceException || ex is OverflowException || ex is IndexOutOfRangeException)
+                    { state.DebugPlant = null; }
+                }
+                if (album != null)
+                {
+                    var serializer = new XmlSerializer(typeof(DebugGardenPhoto));
+                    var seen = new HashSet<string>();
+                    foreach (System.Xml.XmlNode entry in album.SelectNodes("DebugGardenPhoto"))
+                    {
+                        try {
+                            using (var nodes = new System.Xml.XmlNodeReader(entry)) {
+                                var photo = (DebugGardenPhoto)serializer.Deserialize(nodes);
+                                photo.Validate();
+                                if (seen.Add(photo.Id)) state.DebugPlantAlbum.Add(photo);
+                            }
+                        }
+                        catch (Exception ex) when (ex is InvalidDataException || ex is ArgumentException || ex is InvalidOperationException
+                            || ex is NullReferenceException || ex is OverflowException || ex is IndexOutOfRangeException) { }
+                    }
+                }
                 CombinedPlants.TranslateLegacyFocus(state);
                 Validate(state);
                 return state;
             }
+        }
+        static GardenState ReadXml(System.Xml.XmlDocument document)
+        {
+            using (var nodes = new System.Xml.XmlNodeReader(document))
+                return (GardenState)new XmlSerializer(typeof(GardenState)).Deserialize(nodes);
         }
         public static void Validate(GardenState s)
         {
@@ -583,6 +623,9 @@ namespace CapstoneDesign.Runtime.LocalState
             ValidatePlantPhotos(s);
             WeeklyPlants.Validate(s);
             CameraMissionPolicy.Validate(s);
+            s.DebugPlant?.Validate();
+            Unique(s.DebugPlantAlbum.Select(photo => photo.Id));
+            foreach (var photo in s.DebugPlantAlbum) photo.Validate();
             ValidateFullReset(s);
         }
         internal static string ResetInstallationId(string requestId,string sourceId) => Hash("full-reset|"+sourceId+"|"+requestId);
@@ -605,7 +648,7 @@ namespace CapstoneDesign.Runtime.LocalState
                 throw new InvalidDataException("Full reset generation mismatch.");
             if(!state.FullResetPending)return;
             if(state.Coins!=0 || state.GardenXp!=0 || state.LegacyGrowth!=0 || state.PreviewDayOffset!=0
-                || state.PrivacyRevision!=0 || state.PhotoRewards.Count!=0
+                || state.PrivacyRevision!=0 || state.PhotoRewards.Count!=0 || state.DebugPlantAlbum.Count!=0 || state.DebugPlant!=null
                 || state.LastUnlock!="" || state.LastCycleId!="" || state.NextCourseOrder!=1 || state.MbctNextOrder!=1
                 || state.MbctProgramId!="8w" || state.MbctProgramSelectionVersion!=1 || state.MbctProgramChosen
                 || state.StoredGrowthSteps!=0 || state.LegacyCompletedUnknownDate.Count!=0 || state.UnlockIds.Count!=0
@@ -1055,7 +1098,10 @@ namespace CapstoneDesign.Runtime.LocalState
             copy.PhotoSaveCommands=value.PhotoSaveCommands.Select(command=>command.Copy()).ToList();
             copy.PlantStartCommands=value.PlantStartCommands.Select(command=>command.Copy()).ToList();
             copy.PracticeGrowthRecords=value.PracticeGrowthRecords.Select(record=>record.Copy()).ToList();
-            copy.PlantAppearance=value.PlantAppearance?.Copy();copy.PlantCollection=value.PlantCollection?.Copy();return copy;
+            copy.PlantAppearance=value.PlantAppearance?.Copy();copy.PlantCollection=value.PlantCollection?.Copy();
+            copy.DebugPlant=value.DebugPlant?.Copy();
+            copy.DebugPlantAlbum=value.DebugPlantAlbum.Select(photo=>photo.Copy()).ToList();
+            return copy;
         }
         public static string Hash(string value)
         { using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(value))).Replace("-", ""); }
@@ -1357,7 +1403,7 @@ namespace CapstoneDesign.Runtime.LocalState
                         step.Measurement=capture();
             }
         }
-        bool Change(Action<GardenState> mutation)
+        bool Change(Action<GardenState> mutation, bool updateGarden = true)
         {
             lock (gate)
             {
@@ -1365,7 +1411,16 @@ namespace CapstoneDesign.Runtime.LocalState
                 try
                 {
                     RequireReady();
-                    var next = StateCodec.Clone(state); mutation(next); StampMeasurements(next); CameraMissionPolicy.Reconcile(next);CombinedPlants.CaptureCurrent(next,Now,CycleFor(next));StateCodec.Validate(next); store.Save(next); state = next; LastError = null; return true;
+                    var next = StateCodec.Clone(state);
+                    mutation(next);
+                    if (updateGarden)
+                    {
+                        StampMeasurements(next);
+                        CameraMissionPolicy.Reconcile(next);
+                        CombinedPlants.CaptureCurrent(next, Now, CycleFor(next));
+                        DebugGardenPlant.DiscardOrphan(next);
+                    }
+                    StateCodec.Validate(next); store.Save(next); state = next; LastError = null; return true;
                 }
                 catch (Exception ex) { LastError = ex.Message; return false; }
             }
@@ -2940,6 +2995,23 @@ namespace CapstoneDesign.Runtime.LocalState
                 next.Coins -= price; next.Environments.Add(new EnvironmentPlacement { EnvironmentId = environmentId, Slot = slot }); next.PurchaseReceipts.Add(requestId); next.PurchaseCommands.Add(new PurchaseCommand { RequestId=requestId, Command=command });
             });
         }
+        public bool SellDebugFurniture(string requestId, string id)
+        {
+            return Change(next => {
+                if (string.IsNullOrWhiteSpace(requestId) || (id != "environment:E01" && id != "environment:E02"))
+                    throw new ArgumentException("Unknown furniture sale.");
+                string command = "debug-sale|" + id;
+                if (PreviouslyPurchased(next, requestId, command)) return;
+                if (next.Environments.RemoveAll(item => item.EnvironmentId == id) != 1)
+                    throw new InvalidOperationException("The furniture is no longer placed.");
+                next.Coins = checked(next.Coins + EnvironmentPrice(id));
+                next.PurchaseReceipts.Add(requestId);
+                next.PurchaseCommands.Add(new PurchaseCommand { RequestId = requestId, Command = command });
+            }, updateGarden: false);
+        }
+
+        public bool ClearDebugFurniture() => Change(next => next.Environments.Clear(), updateGarden: false);
+
         static bool PreviouslyPurchased(GardenState next,string requestId,string command)
         {
             if(next.PhotoSaveCommands.Any(photo=>photo.RequestId==requestId) || next.PlantStartCommands.Any(start=>start.RequestId==requestId))

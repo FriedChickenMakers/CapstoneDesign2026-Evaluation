@@ -72,6 +72,21 @@ namespace CapstoneDesign.EditorTools
             try
             {
                 if(GraphicsSettings.currentRenderPipeline!=null&&RenderPipelineManager.currentPipeline==null)Blitter.Cleanup();
+                using(var scope=new DebugValidationScope(true))
+                using(var fixture=new Fixture(new Vector2Int(390,844)))
+                {
+                    var originalHour=GardenVisualClock.OverrideHour;
+                    try
+                    {
+                        GardenVisualClock.SetOverrideMinutes(12*60);
+                        Check(report,"Filming garden keeps shop, controls and photo archive together",()=>FilmingGarden(fixture,report,request.capture));
+                    }
+                    finally
+                    {
+                        if(originalHour.HasValue)GardenVisualClock.SetOverrideMinutes((int)Math.Round(originalHour.Value*60));
+                        else GardenVisualClock.UseSystemTime();
+                    }
+                }
                 foreach(var size in new[]{new Vector2Int(320,568),new Vector2Int(390,844),new Vector2Int(1200,2000)})
                 {
                     using(var fixture=new Fixture(size))
@@ -832,6 +847,93 @@ namespace CapstoneDesign.EditorTools
             Require(shop.pivot==new Vector2(.5f,0)&&shop.anchoredPosition==new Vector2(0,72)
                 &&shop.rect.size==new Vector2(300,96),"Planting did not restore the original centered shop.");
             f.Capture("07-debug-new-seed",report,capture);
+        }
+        static void FilmingGarden(Fixture f,Report report,bool capture)
+        {
+            Require(DebugAccess.Enter(),"Synthetic debug entry failed");
+            var home=f.Home; var ui=home.activity;
+            Button Action(string id)=>ui.GetComponentsInChildren<Button>(false).Single(button=>button.name==id);
+            DebugGardenPlant Preview()=>DebugGardenPlant.For(f.Service.Snapshot);
+            void CheckPhotoFrame()
+            {
+                f.Draw();
+                var view=ui.GetComponentsInChildren<GardenPlantPhotoView>(false).Single();
+                // A batch preview scene has no player loop. Tick the same visibility-gated path as a device.
+                view.SendMessage("LateUpdate");
+                GardenPlantAlbumValidation.ImageSignature(view);
+            }
+            string source=f.Service.CurrentPlantInstanceId;
+            Require(f.Service.AddDebugPlantLeaf(Preview(),"촬영용 잎"),f.Service.LastError);
+            while(!Preview().Recipe.Mature)Require(f.Service.AdvanceDebugPlant(Preview()),f.Service.LastError);
+            while(f.Service.CoinBalance<f.Service.EnvironmentPrice("environment:E01"))Require(f.Service.AddTestCoins(),f.Service.LastError);
+            int coins=f.Service.CoinBalance;
+            home.navigation.ShowPlantDemoGarden();f.Draw();
+            var shortcut=home.shopButton.transform.parent.Find("Garden.PlantDemoControls").GetComponent<Button>();
+            Require(shortcut.isActiveAndEnabled && home.shopButton.GetComponentInChildren<TMP_Text>().text=="정원 상점","A separate shortcut must keep the original shop label");
+            SeedActionLayoutAndHit(f,"사진첩으로 보내기");
+            f.Capture("filming-garden-actions",report,capture);
+            if(capture)
+            {
+                f.Sky.SetTimeForPreview(0);home.RefreshOverlayTextColor();
+                f.Capture("filming-night",report,true);
+                f.Sky.SetTimeForPreview(null);home.RefreshOverlayTextColor();
+            }
+            shortcut.onClick.Invoke();Require(ui.CurrentScreen=="debug-plant","Shortcut opens plant controls");
+            Action("PlantDemo.View").onClick.Invoke();
+            home.shopButton.onClick.Invoke();Require(ui.CurrentScreen=="shop","Shop still opens from demo garden");
+            Action("Shop.Product.E01").onClick.Invoke();Action("Shop.Purchase").onClick.Invoke();
+            Require(home.IsGardenVisible && home.RenderedRecipe?.Mature==true && f.Service.Snapshot.Environments.Any(e=>e.EnvironmentId=="environment:E01"),"Purchase returns to the same mature preview");
+            home.shopButton.onClick.Invoke();Action("Shop.Product.E01").onClick.Invoke();
+            Require(Action("Shop.ViewOwned").interactable && Action("Shop.Sell").interactable,"Keep viewing and selling available together");
+            f.Capture("filming-shop",report,capture);
+            Action("Shop.Sell").onClick.Invoke();
+            Require(f.Service.CoinBalance==coins && !f.Service.Snapshot.Environments.Any(e=>e.EnvironmentId=="environment:E01"),"Sale restores purchase price");
+            home.navigation.ShowSettings();
+            Require(home.navigation.TryNavigateBack() && home.IsGardenVisible && home.RenderedRecipe?.Mature==true
+                && home.RenderedRecipe.InstanceId==Preview().Recipe.InstanceId,"Android Back after sale and Settings must restore the demo garden");
+            home.RefreshFromState();f.Draw();
+            ClickHomeAction(f);ReflectionButton(f,"Cancel").onClick.Invoke();
+            Require(home.RenderedRecipe?.Mature==true && !Preview().Archived,"Cancel returns to the same preview");
+            f.Draw();ClickHomeAction(f);ReflectionButton(f,"Emotion.편안함").onClick.Invoke();ReflectionButton(f,"Send").onClick.Invoke();
+            var photo=f.Service.Snapshot.DebugPlantAlbum.Single();
+            Require(ui.CurrentScreen=="plant-album" && f.Service.Snapshot.PlantPhotos.Count==0 && f.Service.CurrentPlantInstanceId==source,"Archive kept the original participant plant");
+            CheckPhotoFrame();
+            f.Capture("filming-album",report,capture);
+            Action("PlantAlbum.Photo."+photo.Id).onClick.Invoke();
+            Require(ui.CurrentScreen=="plant-photo:"+photo.Id,"Photo detail opens");
+            Action("PlantAlbum.Record."+photo.Plant.Leaves.Single().Attachment.RecordId).onClick.Invoke();
+            Require(GardenMemoPopup.IsOpen && ui.transform.root.GetComponentsInChildren<Text>(false).Any(t=>t.name=="GardenMemoPopup.Note" && t.text=="촬영용 잎"),"Photo leaf opens with its saved text");
+            GardenMemoPopup.TryCloseOpen();
+            f.TestClock.Now=f.TestClock.Now.AddDays(1);
+            Require(f.Service.RefreshCycle(null),f.Service.LastError);
+            ui.ShowDailyEmotionHistory();
+            var day="ActivityJournal.Day."+photo.SavedCycleId;
+            Action(day).onClick.Invoke();
+            f.Capture("filming-calendar",report,capture);
+            Action("ActivityJournal.PlantPhoto."+photo.Id).onClick.Invoke();
+            CheckPhotoFrame();
+            f.Capture("filming-plant-photo",report,capture);
+            Require(ui.CurrentScreen=="plant-photo:"+photo.Id,"The calendar opens the exact archived demo plant");
+            Action("PlantAlbum.DetailBack").onClick.Invoke();
+            Require(ui.CurrentScreen=="daily-emotion-history" && Action("ActivityJournal.PlantPhoto."+photo.Id).interactable,"Photo back restores the selected journal date");
+            Action("ActivityJournal.PlantPhoto."+photo.Id).onClick.Invoke();
+            home.navigation.ShowIsland();f.Draw();
+            Require(home.RenderedRecipe==null && home.PlantSeedButton.isActiveAndEnabled,"Album home returns to empty demo pot");
+            ClickHomeAction(f);Action("PlantDemo.Pick.species:daisy").onClick.Invoke();Action("PlantDemo.View").onClick.Invoke();
+            Require(home.RenderedRecipe?.GrowthStep==0 && home.RenderedRecipe.SeedSpeciesId=="species:daisy","A new demo seed can be planted without a full reset");
+            while(f.Service.CoinBalance<f.Service.EnvironmentPrice("environment:E03"))Require(f.Service.AddTestCoins(),f.Service.LastError);
+            Require(f.Service.PurchaseEnvironment("synthetic-occupied-slot","environment:E03","left"),f.Service.LastError);
+            home.shopButton.onClick.Invoke();Action("Shop.Product.E01").onClick.Invoke();
+            Require(!ui.GetComponentsInChildren<Button>(false).Any(b=>b.name=="Shop.Sell" || b.name=="Shop.Purchase")
+                && Action("Shop.ViewOwned").interactable,"Different furniture in the same slot cannot be purchased or sold as this product");
+            Action("Shop.ViewOwned").onClick.Invoke();
+            DebugAccess.Exit();home.navigation.ShowIsland();f.Draw();
+            Require(!shortcut.gameObject.activeInHierarchy && home.RenderedRecipe?.InstanceId==source,"Normal garden restored");
+            home.navigation.ShowActivities();ui.ShowPlantAlbum();
+            Require(!ui.GetComponentsInChildren<Button>(false).Any(b=>b.name=="PlantAlbum.Photo."+photo.Id),"Participant album excludes demo photos");
+            ui.ShowDailyEmotionHistory();
+            Action(day).onClick.Invoke();
+            Require(!ui.GetComponentsInChildren<Button>(false).Any(b=>b.name=="ActivityJournal.PlantPhoto."+photo.Id),"Participant calendar excludes demo photos");
         }
         static void CompletedPlantAction(Fixture f,Report report,bool capture)
         {

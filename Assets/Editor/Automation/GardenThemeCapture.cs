@@ -81,6 +81,7 @@ namespace CapstoneDesign.EditorTools
                     ui.Initialize(service, true);
                     if (name != "programs") Require(service.SelectMbctProgram("8w"), service.LastError);
                     nav.ShowActivities();
+                    using var plantGate = name == "plant-demo" ? new DebugValidationScope(true) : null;
                     Prepare(name, nav, ui, service, clock);
                     string saved = store.Data;
                     string snapshot = StateCodec.Encode(service.Snapshot);
@@ -144,6 +145,31 @@ namespace CapstoneDesign.EditorTools
 
         static void Prepare(string name, MockupNavigation nav, WeekOneQuestDemo ui, GardenStateService service, Clock clock)
         {
+            if (name == "plant-demo")
+            {
+                Require(DebugAccess.Enter(), "Open synthetic debug gate.");
+                DebugGardenPlant Current() => DebugGardenPlant.For(service.Snapshot);
+                for (int i = 0; i < 9; i++)
+                {
+                    if (i == 4 || i == 7) Require(service.AddDebugPlantLeaf(Current(), i == 4 ? "햇빛을 느꼈어요" : "천천히 걸었어요", i == 4 ? "기쁨" : "편안함"), service.LastError);
+                    Require(service.AdvanceDebugPlant(Current()), service.LastError);
+                }
+                Require(service.SelectDebugPlant(Current(), "species:lavender"), service.LastError);
+                int realStep = service.Snapshot.PlantAppearance.Recipe.GrowthStep;
+                nav.ShowPlantDemoGarden();
+                var home = nav.home;
+                Require(home.RenderedRecipe.SpeciesId == "species:lavender" && home.ProceduralPlant.Geometry.Organs.Count == 2,
+                    "The integrated garden must render both attached memories on the selected plant.");
+                Require(nav.TryNavigateBack() && ui.CurrentScreen == "debug-plant" && !home.IsGardenVisible,
+                    "Android Back goes from the preview garden to the controls.");
+                nav.ShowIsland();
+                Require(home.RenderedRecipe.GrowthStep == realStep, "Ordinary home must restore the real plant.");
+                nav.ShowPlantDemoGarden();
+                var toggle = home.homeCanvas.GetComponentsInChildren<Button>().Single(b => b.name == "Growth surface");
+                Require(toggle.interactable, "Garden memory display is available.");
+                toggle.onClick.Invoke();
+                return;
+            }
             if (name.StartsWith("home-", StringComparison.Ordinal))
             {
                 nav.ShowIsland();
@@ -293,7 +319,7 @@ namespace CapstoneDesign.EditorTools
             if (string.IsNullOrWhiteSpace(filter)) return Cases;
             var selected = filter.Split(',').Select(value => value.Trim()).Where(value => value.Length > 0).Distinct().ToArray();
             Require(selected.Length > 0 && selected.All(name => Cases.Contains(name)
-                || name == "settings-toggle-off" || name == "shop-progress"),
+                || name == "plant-demo" || name == "settings-toggle-off" || name == "shop-progress"),
                 "Unknown or empty CAPSTONE_GARDEN_THEME_CASES.");
             return selected;
         }

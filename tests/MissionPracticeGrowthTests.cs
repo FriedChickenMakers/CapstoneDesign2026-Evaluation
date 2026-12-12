@@ -54,7 +54,7 @@ static class MissionPracticeGrowthTests
         }
         using (var reopened = Open(store, clock, new LegacySnapshot { Nutrient = 999 }))
             Assert(reopened.Snapshot.Coins == 137 && reopened.Snapshot.GardenXp == 19, "Reopen never reimports or converts the balance twice");
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // The debug menu gates access at runtime, so exercise the transaction in both builds.
         using (var service = Open(store, clock))
         {
             string before = StateCodec.Encode(service.Snapshot); int saves = store.Saves;
@@ -70,12 +70,16 @@ static class MissionPracticeGrowthTests
                 Assert(StateCodec.Encode(copy) == before, "Test coin grant changes no plant, history, record or reward receipt");
             }
         }
-#else
-        Assert(typeof(GardenStateService).GetMethod("AddTestCoins") == null
-            && typeof(GardenStateService).GetMethod("AddTestNutrients") == null,
-            "Both current and compatibility development grants are absent from release builds");
-#endif
+        using (var reopened = Open(store, clock))
+        {
+            int saves = store.Saves;
+            Assert(reopened.CoinBalance == 437 && reopened.AddTestNutrients() && reopened.CoinBalance == 537
+                && reopened.Snapshot.Nutrient == 537 && store.Saves == saves + 1,
+                "Compatibility test grant credits the same wallet once after reopen");
+        }
     }
+    static int NextVisualStep(PlantRecipe recipe) =>
+        PlantGrowthSchedule.VisualStepForMission(recipe, PlantGrowthSchedule.CompletedMissions(recipe) + 1);
     static ActivitySession Session(GardenStateService service, string id) => service.Snapshot.Sessions.Single(s => s.SessionId == id);
     static void ReadyPractice(GardenStateService service, string id, string code = "M03", bool review = false)
     {
@@ -112,7 +116,7 @@ static class MissionPracticeGrowthTests
             Assert(service.CommitPracticeGrowth("unready"), "Practice-end save retry succeeds: " + service.LastError);
             var after = service.Snapshot; var receipt = service.GetPracticeGrowth("unready");
             Assert(receipt != null && receipt.Outcome == PracticeGrowthOutcome.Grown && receipt.BeforeStep == before.PlantAppearance.Recipe.GrowthStep
-                && receipt.AfterStep == receipt.BeforeStep + 1 && receipt.AfterStep == after.PlantAppearance.Recipe.GrowthStep,
+                && receipt.AfterStep == NextVisualStep(before.PlantAppearance.Recipe) && receipt.AfterStep == after.PlantAppearance.Recipe.GrowthStep,
                 "Successful practice end advances exactly one procedural stage before reflection");
             Assert(after.Coins == 137 && Session(service, "unready").Status == ParticipationState.InProgress
                 && after.PracticeGrowthRecords.Count == 1 && after.PurchaseReceipts.Count == 0,
@@ -122,7 +126,7 @@ static class MissionPracticeGrowthTests
                 && after.PlantAppearance.Recipe.BaseSeed == before.PlantAppearance.Recipe.BaseSeed,
                 "Growth targets the same individual and never rerolls the seed");
             string committed = StateCodec.Encode(after); receipt.AfterStep = 999;
-            Assert(service.GetPracticeGrowth("unready").AfterStep == before.PlantAppearance.Recipe.GrowthStep + 1,
+            Assert(service.GetPracticeGrowth("unready").AfterStep == NextVisualStep(before.PlantAppearance.Recipe),
                 "Returned practice receipts are detached from persisted state");
             Assert(service.CommitPracticeGrowth("unready") && StateCodec.Encode(service.Snapshot) == committed,
                 "Duplicate practice-end command never grows or charges again");
@@ -153,10 +157,10 @@ static class MissionPracticeGrowthTests
                 && service.CompleteFocusSession("review") && PlantCodec.Encode(service.Snapshot.PlantAppearance.Recipe) == recipe,
                 "Explicit review remains a record-only practice with no growth");
             clock.Time = clock.Time.AddDays(1); ReadyPractice(service, "tomorrow");
-            int stage = service.Snapshot.PlantAppearance.Recipe.GrowthStep;
+            int nextStage = NextVisualStep(service.Snapshot.PlantAppearance.Recipe);
             var calls = Enumerable.Range(0, 16).Select(i => System.Threading.Tasks.Task.Run(() => service.CommitPracticeGrowth("tomorrow"))).ToArray();
             System.Threading.Tasks.Task.WaitAll(calls);
-            Assert(calls.All(call => call.Result) && service.Snapshot.PlantAppearance.Recipe.GrowthStep == stage + 1
+            Assert(calls.All(call => call.Result) && service.Snapshot.PlantAppearance.Recipe.GrowthStep == nextStage
                 && service.Snapshot.PracticeGrowthRecords.Count(r => r.SessionId == "tomorrow") == 1 && service.CoinBalance == 137+30,
                 "Concurrent duplicate practice endings produce one next-day growth and no currency change");
         }

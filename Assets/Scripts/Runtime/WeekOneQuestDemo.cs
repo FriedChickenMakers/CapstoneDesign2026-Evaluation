@@ -739,7 +739,13 @@ namespace CapstoneDesign.Runtime
             if(screen=="placement" || screen=="growth" || screen=="growth-link")ShowShop();
             return true;
         }
-        public void GoGarden(){ RestoreMissionDebug(); ClearGhost(); UpdateGarden(); transform.root.GetComponent<MockupNavigation>()?.ShowIsland(); }
+        public void GoGarden()
+        {
+            bool demo = screen=="shop" && shopFromPlantDemo && DebugAccess.Enabled;
+            RestoreMissionDebug(); ClearGhost(); UpdateGarden();
+            var navigation=transform.root.GetComponent<MockupNavigation>();
+            if (demo) navigation?.ShowPlantDemoGarden(); else navigation?.ShowIsland();
+        }
         void ClearGhost(){ClearIntegratedPurchasePreview();if(ghost!=null){ghost.SetActive(false);if(Application.isPlaying)Destroy(ghost);else DestroyImmediate(ghost);ghost=null;}}
         void SetupIsland()
         {

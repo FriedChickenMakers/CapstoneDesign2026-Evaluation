@@ -26,16 +26,21 @@ namespace CapstoneDesign.Runtime
             if (!restoringPage)
             {
                 var scroll = pageViewport == null ? null : pageViewport.GetComponent<ScrollRect>();
-                if (pageHistory.Count > 0 && scroll != null)
+                if (pageHistory.Count > 0 && scroll != null && screen != PlantDemoPage)
                     pageHistory[pageHistory.Count - 1].Scroll = scroll.verticalNormalizedPosition;
-                string key = page + (parameter == null ? "" : ":" + parameter);
-                int existing = pageHistory.FindLastIndex(item => item.Key == key);
-                if (existing >= 0)
+                // Plant controls have their own Back action. Returning through a
+                // real mission or record page should restore a real page and its scroll.
+                if (page != PlantDemoPage)
                 {
-                    pageHistory.RemoveRange(existing + 1, pageHistory.Count - existing - 1);
-                    pageHistory[existing].Render = render;
+                    string key = page + (parameter == null ? "" : ":" + parameter);
+                    int existing = pageHistory.FindLastIndex(item => item.Key == key);
+                    if (existing >= 0)
+                    {
+                        pageHistory.RemoveRange(existing + 1, pageHistory.Count - existing - 1);
+                        pageHistory[existing].Render = render;
+                    }
+                    else pageHistory.Add(new ActivityPage { Key = key, Render = render });
                 }
-                else pageHistory.Add(new ActivityPage { Key = key, Render = render });
             }
             screen = page;
         }
@@ -45,6 +50,13 @@ namespace CapstoneDesign.Runtime
             if (GardenDetailSheet.TryCloseOpen()) return true;
             if (GardenMemoPopup.TryCloseOpen()) return true;
             if(HasPendingFullReset){ShowFullResetRecovery();return true;}
+            if (screen == PlantDemoPage)
+            {
+                if (!DebugAccess.Enabled || !SeedActionReady || plantDemoBack?.Invoke() != true)
+                    transform.root.GetComponent<MockupNavigation>()?.ShowSettings();
+                return true;
+            }
+            if (screen == "shop" && shopFromPlantDemo) { GoGarden(); return true; }
             if (screen == "plant-reflection") { ClosePlantReflection(); return true; }
             if(TryDailyEmotionBack())return true;
             if(TryFocusBack())return true;

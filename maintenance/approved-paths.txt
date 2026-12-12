@@ -1529,6 +1529,8 @@ Assets/Scripts/Runtime/CourseRecordsLayout.cs
 Assets/Scripts/Runtime/CourseRecordsLayout.cs.meta
 Assets/Scripts/Runtime/DebugAccess.cs
 Assets/Scripts/Runtime/DebugAccess.cs.meta
+Assets/Scripts/Runtime/DebugGardenPlant.cs
+Assets/Scripts/Runtime/DebugGardenPlant.cs.meta
 Assets/Scripts/Runtime/FigmaMissionUi.cs
 Assets/Scripts/Runtime/FigmaMissionUi.cs.meta
 Assets/Scripts/Runtime/FocusAdditionalRecommendation.cs
@@ -1742,6 +1744,8 @@ Assets/Scripts/Runtime/WeekOneQuestDemo.CourseRecords.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.CourseRecords.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.DailyEmotion.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.DailyEmotion.cs.meta
+Assets/Scripts/Runtime/WeekOneQuestDemo.DebugPlant.cs
+Assets/Scripts/Runtime/WeekOneQuestDemo.DebugPlant.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.FigmaShell.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.FigmaShell.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.FocusAdjustments.cs
@@ -1770,6 +1774,10 @@ Assets/Scripts/Runtime/WeekOneQuestDemo.MissionDebug.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.MissionDebug.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.MissionGrowth.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.MissionGrowth.cs.meta
+Assets/Scripts/Runtime/WeekOneQuestDemo.MissionOrder.cs
+Assets/Scripts/Runtime/WeekOneQuestDemo.MissionOrder.cs.meta
+Assets/Scripts/Runtime/WeekOneQuestDemo.MissionOrderEditor.cs
+Assets/Scripts/Runtime/WeekOneQuestDemo.MissionOrderEditor.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.Navigation.cs
 Assets/Scripts/Runtime/WeekOneQuestDemo.Navigation.cs.meta
 Assets/Scripts/Runtime/WeekOneQuestDemo.Notifications.cs
@@ -2021,6 +2029,7 @@ scripts/test-daily-emotion.sh
 scripts/test-daily-missions-ui.ps1
 scripts/test-daily-missions.ps1
 scripts/test-daily-missions.sh
+scripts/test-debug-garden-plant.sh
 scripts/test-debug-plant-clear.ps1
 scripts/test-focus-adjustment.sh
 scripts/test-focus-basic-skip.ps1
@@ -2094,6 +2103,7 @@ server/enrollments.py
 server/evaluate.py
 server/maintenance.py
 server/measurements.py
+server/notification_chart.py
 server/participant_codes.py
 server/rolling_report.py
 server/service.py
@@ -2126,6 +2136,7 @@ tests/CombinedPlantMigrationTests.cs
 tests/CompactGrowthTests.cs
 tests/DailyEmotionMissionTests.cs
 tests/DailyMissionPolicyTests.cs
+tests/DebugGardenPlantTests.cs
 tests/DebugPlantClearTests.cs
 tests/FlowerLayoutTests.cs
 tests/FocusAdjustmentTests.cs

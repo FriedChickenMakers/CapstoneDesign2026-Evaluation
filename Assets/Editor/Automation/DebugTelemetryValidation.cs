@@ -59,26 +59,42 @@ namespace CapstoneDesign.EditorTools
                         f.Capture("debug-locked-"+size.x,true);
                         input.SetTextWithoutNotify("12345678");f.ClickControl(Button(settings,"Settings.DebugUnlock"));
                     }
-                    Check(DebugAccess.Authorized && DebugAccess.Enabled && !DebugAccess.Qa,"Entering demo tools never enables QA implicitly.");
-                    f.ClickControl(Button(settings,"Settings.QaFlag"));
-                    Check(DebugAccess.Qa,"Explicit QA opt-in is applied.");
-                    f.ClickControl(Button(settings,"Settings.DebugExit"));
-                    Check(!DebugAccess.Qa,"The ordinary app never inherits a saved QA preference.");
-                    f.ClickControl(settings.TestToolsToggleButton);
-                    Check(DebugAccess.Qa,"An explicit QA opt-in is remembered in debug mode.");
+                    var qaSwitch=Button(settings,"Settings.QaFlag");
+                    Check(DebugAccess.Authorized && DebugAccess.Enabled && DebugAccess.Qa,"Entering debug classifies new events as QA.");
+                    Check(!qaSwitch.interactable,"QA switch is locked.");
+                    qaSwitch.onClick.Invoke();
+                    Check(DebugAccess.Qa,"Even a stale click cannot disable QA.");
                     f.Capture("debug-tools-"+size.x,true);
-                    f.ClickControl(Button(settings,"Settings.QaFlag"));
-                    Check(DebugAccess.Enabled && !DebugAccess.Qa,"Authorized user may turn QA off while debug stays enabled.");
                     f.ClickControl(Button(settings,"Settings.DebugExit"));
                     Check(DebugAccess.Authorized && !DebugAccess.Enabled && !DebugAccess.Qa,"Exit retains authorization and stops QA.");
                     f.ClickControl(settings.TestToolsToggleButton);
-                    Check(DebugAccess.Enabled && !DebugAccess.Qa,"QA stays off when the authorized user reopens debug tools.");
+                    Check(DebugAccess.Enabled && DebugAccess.Qa,"Returning to debug re-enables QA.");
                     Check(!settings.GetComponentsInChildren<InputField>(false).Any(i=>i.name=="Settings.DebugPassword"),"Remembered entry leaves password input hidden.");
                     f.ClickControl(Button(settings,"Settings.MissionDemo"));f.Click("Focus.Debug.P03");
                     Check(f.Ui.IsMissionDebugActive,"Protected menu opens the existing mission sandbox.");
                     Check(StateCodec.Encode(f.Service.Snapshot)==saved,"Demo cannot mutate the original save.");
                     f.Capture("debug-demo-P03-"+size.x,true);
                     f.Ui.RestoreMissionDebug();Check(ReferenceEquals(f.Ui.Service,f.Service),"Closing demo restores the original service.");
+                }
+                using(var f=new FocusMissionValidation.Fixture(report,true))
+                {
+                    var settings=f.OpenMissionSettings();
+                    if(!DebugAccess.Enabled)f.ClickControl(settings.TestToolsToggleButton);
+                    const string id="environment:E01";
+                    while(f.Service.CoinBalance<f.Service.EnvironmentPrice(id))Check(f.Service.AddTestCoins(),f.Service.LastError);
+                    Check(f.Service.PurchaseEnvironment("synthetic-demo-purchase",id,"left"),f.Service.LastError);
+                    string placed=StateCodec.Encode(f.Service.Snapshot);
+                    f.ClickControl(Button(settings,"Settings.ClearFurniture"));
+                    f.ClickControl(Button(settings,"Settings.ClearPlant"));
+                    Check(!Button(settings,"Settings.ConfirmClearFurniture").gameObject.activeInHierarchy,"Plant reset dismisses furniture confirmation.");
+                    f.ClickControl(Button(settings,"Settings.ClearFurniture"));
+                    Check(!settings.ClearPlantConfirmButton.gameObject.activeInHierarchy,"Furniture reset dismisses plant confirmation.");
+                    f.ClickControl(Button(settings,"Settings.CancelClearFurniture"));
+                    Check(StateCodec.Encode(f.Service.Snapshot)==placed,"Cancel keeps the furniture and wallet.");
+                    f.ClickControl(Button(settings,"Settings.ClearFurniture"));
+                    f.ClickControl(Button(settings,"Settings.ConfirmClearFurniture"));
+                    var expected=StateCodec.Decode(placed);expected.Environments.Clear();
+                    Check(StateCodec.Encode(f.Service.Snapshot)==StateCodec.Encode(expected),"Confirmation clears only furniture.");
                 }
                 using(var f=new FocusMissionValidation.Fixture(report))
                 {

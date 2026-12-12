@@ -74,8 +74,8 @@ class MeasurementValidationInstrumentation : Instrumentation() {
                     && linked.getString("build_id")=="a7-native-qa-v2" && linked.getInt("os_api")==android.os.Build.VERSION.SDK_INT)
                 verify("linked visit enqueued",JSONObject(MeasurementTelemetry.appSession(ctx,linked.getString("visit_id"))).getBoolean("ok"))
                 val frozen=events().toString()
-                DebugTelemetry.configure(ctx,true,false,"a7-native-qa-v2")
-                verify("QA toggle preserves previously queued events",events().toString()==frozen)
+                DebugTelemetry.configure(ctx,false,false,"a7-native-qa-v2")
+                verify("Debug exit preserves previously queued events",events().toString()==frozen)
 
                 for ((decision, session, actual) in listOf(Triple("c".repeat(32), "d".repeat(32), "free-mission:M17"),
                                                           Triple("e".repeat(32), "f".repeat(32), "free-mission:M02"))) {

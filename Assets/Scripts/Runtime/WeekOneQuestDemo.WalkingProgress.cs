@@ -24,7 +24,8 @@ namespace CapstoneDesign.Runtime
 
         // Reading a walking test is independent of its in-memory mission/reward store.
         // Replay, mock providers and Editor previews must never access personal device data.
-        bool UsesLiveWalkingInput => CanUseLiveWalkingInput(Application.platform == RuntimePlatform.Android,
+        bool UsesLiveWalkingInput => (!IsMissionDebugActive || missionDebugUsesLiveWalking)
+            && CanUseLiveWalkingInput(Application.platform == RuntimePlatform.Android,
             AndroidPlatformBridge.InputMode, IsMissionDebugActive,
             IsMissionDebugActive ? missionDebugOriginalPreview : preview,
             IsMissionDebugActive ? missionDebugOriginalMode : mode,

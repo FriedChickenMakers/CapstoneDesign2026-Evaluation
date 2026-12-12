@@ -16,7 +16,9 @@ namespace CapstoneDesign.Runtime
         {
             if (this == null || !opened || HasPendingFullReset || owner == null || !owner.gameObject.activeInHierarchy
                 || string.IsNullOrEmpty(plantInstanceId) || string.IsNullOrEmpty(memoId)) return false;
-            var state = Service.Snapshot;
+            bool demoPhoto = photoId?.StartsWith("demo-photo:", StringComparison.Ordinal) == true;
+            if (demoPhoto && !DebugAccess.Enabled) return false;
+            var state = demoPhoto ? AlbumView() : Service.Snapshot;
             var individual = state.PlantCollection?.Plants.FirstOrDefault(plant => plant.Id == plantInstanceId);
             var knownOrgan = individual?.Memories.FirstOrDefault(memory => memory.OrganId == memoId);
             if (knownOrgan != null && knownOrgan.Kind == MemoryRecordKind.None) return false;
@@ -39,7 +41,7 @@ namespace CapstoneDesign.Runtime
             // archived plant never changes the active growth target.
             plantMemoPopup = GardenMemoPopup.Show(owner, memo, PlantAlbumHistory.Date(memo, Service.CurrentTimeZone));
             var memory = PlantAlbumHistory.Memory(state, plantInstanceId, memoId);
-            if (plantMemoPopup != null && memory != null)
+            if (plantMemoPopup != null && memory != null && !demoPhoto)
             {
                 string organId = memory.OrganId;
                 bool fromActivity = owner.IsChildOf(transform);

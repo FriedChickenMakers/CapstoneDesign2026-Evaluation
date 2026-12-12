@@ -573,7 +573,7 @@ namespace CapstoneDesign.EditorTools
             }
         }
 
-        static string ImageSignature(GardenPlantPhotoView view)
+        internal static string ImageSignature(GardenPlantPhotoView view)
         {
             var target = view.GetComponent<RawImage>().texture as RenderTexture;
             Assert(target != null && target.IsCreated(), "Photo view has no live render texture.");

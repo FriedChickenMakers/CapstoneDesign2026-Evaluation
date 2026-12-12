@@ -54,7 +54,8 @@ namespace CapstoneDesign.Plants
                 .ThenBy(x=>x.SpeciesId,StringComparer.Ordinal).First().SpeciesId;
         }
         // Pure transaction: never mutates the supplied recipe, including on validation failure.
-        public static PlantRecipe Advance(PlantRecipe committed)
+        public static PlantRecipe Advance(PlantRecipe committed) => Advance(committed, false);
+        public static PlantRecipe Advance(PlantRecipe committed, bool limitPreviewFlowers)
         {
             Validate(committed);
             if(committed.Mature) throw new InvalidOperationException("Plant is already mature.");
@@ -71,7 +72,7 @@ namespace CapstoneDesign.Plants
             {
                 var s=PlantCatalog.Get(p.SpeciesId); var profile=PlantMath.Profile(p.Counts);
                 while(p.Leaves.Count<LeafCount(p)-2) AddLeaf(p,s,profile);
-                while(p.Heads.Count<HeadCount(p)) AddHead(p,s,profile);
+                while(p.Heads.Count<HeadCount(p)) AddHead(p,s,profile,limitPreviewFlowers);
                 EvaluateFruit(p,s,profile);
             }
             Validate(p);
@@ -80,14 +81,15 @@ namespace CapstoneDesign.Plants
         }
         // One completion still contributes one activity count. The caller credits
         // that count once; this method visits the visual samples without awarding.
-        public static PlantRecipe AdvanceMission(PlantRecipe committed)
+        public static PlantRecipe AdvanceMission(PlantRecipe committed) => AdvanceMission(committed, false);
+        public static PlantRecipe AdvanceMission(PlantRecipe committed, bool limitPreviewFlowers)
         {
             Validate(committed);
             if(!PlantGrowthSchedule.IsStableStep(committed))throw new InvalidOperationException("A mission must start from a saved growth stage.");
             if(committed.Mature)throw new InvalidOperationException("Plant is already mature.");
             int target=PlantGrowthSchedule.VisualStepForMission(committed,PlantGrowthSchedule.CompletedMissions(committed)+1);
             var next=committed;
-            while(next.GrowthStep<target)next=Advance(next);
+            while(next.GrowthStep<target)next=Advance(next,limitPreviewFlowers);
             return next;
         }
         // Detached presentation samples. Reconstruct from the actual saved before
@@ -206,7 +208,7 @@ namespace CapstoneDesign.Plants
             double margin=leaf.Length*leaf.Scale*leaf.Aspect*.60;
             return InEnvelope(leaf.Anchor,margin)&&InEnvelope(tip,margin);
         }
-        static void AddHead(PlantRecipe p,SpeciesDefinition s,double[] q)
+        static void AddHead(PlantRecipe p,SpeciesDefinition s,double[] q,bool limitPreviewFlowers)
         {
             int i=p.Heads.Count; string node="head/"+PlantMath.Number(i);
             int parent=Parent(p,i); double attach=AxisVisible(p,parent)*(.65+.30*PlantMath.U(p.BaseSeed,node,"attachment"));
@@ -220,7 +222,7 @@ namespace CapstoneDesign.Plants
             // Dense lavender must also leave room for a full page of memory
             // leaves. The new schedule retains every head with 5..6 florets,
             // capped at 25 total; historical recipes keep their original organs.
-            if(p.GrowthScheduleVersion==PlantGrowthSchedule.CurrentVersion && s.Flower==FlowerShape.Lavender)
+            if((p.GrowthScheduleVersion==PlantGrowthSchedule.CurrentVersion || limitPreviewFlowers) && s.Flower==FlowerShape.Lavender)
             {
                 int remaining=25-p.Heads.Sum(h=>h.Florets)-(p.TargetHeads-i-1)*s.FloretsMin;
                 florets=Math.Min(florets,Math.Min(6,remaining));

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Xml;
 using System.Xml.Serialization;
+using CapstoneDesign.Plants;
 using CapstoneDesign.Runtime.LocalState;
 
 static class CombinedCameraRecommendationTests
@@ -98,13 +99,14 @@ static class CombinedCameraRecommendationTests
             }
             f.NextDay();Ready(f,"basic-camera","P04",4);
             var photo=Photo(f);Attach(f,"basic-camera",photo);int coins=f.Service.CoinBalance;
-            int step=f.Service.Snapshot.PlantAppearance.Recipe.GrowthStep;
+            var recipe=f.Service.Snapshot.PlantAppearance.Recipe;
+            int nextStep=PlantGrowthSchedule.VisualStepForMission(recipe,PlantGrowthSchedule.CompletedMissions(recipe)+1);
             Check(CameraMissionPolicy.BonusAvailable(f.Service.Snapshot,Session(f,"basic-camera"),10,1),"First daily photo bonus quoted");
             Failed(f,()=>f.Service.CompletePracticeSession("basic-camera"),"Final photo/base/growth transaction");
             f.Reopen();Check(f.Service.CompletePracticeSession("basic-camera"),"Retry final completion");
             Check(f.Service.CoinBalance==coins+60&&Session(f,"basic-camera").RewardAmount==50&&Session(f,"basic-camera").PhotoBonusAmount==10,
                 "P04 pays 50 base plus ten camera coins in the existing wallet");
-            Check(f.Service.Snapshot.PlantAppearance.Recipe.GrowthStep==step+1&&f.Service.Snapshot.PhotoRewards.Count==1,
+            Check(f.Service.Snapshot.PlantAppearance.Recipe.GrowthStep==nextStep&&f.Service.Snapshot.PhotoRewards.Count==1,
                 "Exactly one full plant step and one bonus receipt");
             string completed=Xml(f.Service);int saves=f.Store.Saves;f.Store.Fail=true;
             Check(f.Service.CompletePracticeSession("basic-camera"),"Already committed completion acknowledges even with unavailable storage");f.Store.Fail=false;
@@ -144,7 +146,8 @@ static class CombinedCameraRecommendationTests
             Check(f.Service.CompletePracticeSession("optional"),"Camera never blocks practice completion");
             int bonus=outcome=="matched"||outcome=="unavailable"?10:0;
             Check(f.Service.CoinBalance==30+bonus&&Session(f,"optional").RewardAmount==30&&Session(f,"optional").PhotoBonusAmount==bonus,"Optional/manual outcome reward "+outcome);
-            Check(f.Service.Snapshot.PlantAppearance.Recipe.GrowthStep==1,"Every successful M grants exactly one full step");
+            var recipe=f.Service.Snapshot.PlantAppearance.Recipe;
+            Check(recipe.GrowthStep==PlantGrowthSchedule.VisualStepForMission(recipe,1),"Every successful M grants exactly one full step");
             Check(!f.Service.BeginFocusSession("another","M14"),"Daily additional limit remains global: "+outcome);
         }
         Check(CameraMissionPolicy.Target(new ActivitySession{FocusVersion=FocusMissionCatalog.Version,MissionId="course:P04"})=="container","Current guided camera supported");

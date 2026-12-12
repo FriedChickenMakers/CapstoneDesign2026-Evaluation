@@ -14,6 +14,11 @@ namespace CapstoneDesign.Runtime
         const int PlantPhotosPerPage = 12;
         const bool InteractivePlantPhotos = true;
         int plantAlbumPage;
+        bool albumFromPlantDemo;
+
+        internal bool ReturnToDemoFromActivity => DebugAccess.Enabled &&
+            ((screen=="shop" && shopFromPlantDemo) || (albumFromPlantDemo && IsAlbumPage()));
+        bool IsAlbumPage() => screen=="plant-album" || (screen?.StartsWith("plant-photo:", StringComparison.Ordinal) ?? false);
         string pendingPlantPhotoRequest, pendingPlantPhotoSource;
         bool plantAlbumSaveFailed;
         string pendingNewPlantRequest, pendingNewPlantSource;
@@ -40,12 +45,21 @@ namespace CapstoneDesign.Runtime
         bool IsPlantPageCurrent(GameObject page, string key) => opened && screen == key && page != null
             && page.activeInHierarchy && (activityFrame != null ? activityFrame : pageViewport) == page;
 
+        GardenState AlbumView()
+        {
+            var state=Service.Snapshot;
+            if (DebugAccess.Enabled)
+                foreach (var photo in state.DebugPlantAlbum) photo.AppendToAlbumView(state);
+            return state;
+        }
+
         public void ShowPlantAlbum()
         {
             if (!opened || !SaveActivePracticeDraft()) return;
-            var state = Service.Snapshot;
+            if (!IsAlbumPage()) albumFromPlantDemo = screen=="plant-reflection" && reflectionFromDemo && DebugAccess.Enabled;
+            var state = AlbumView();
             var current = state.PlantAppearance;
-            bool hasCurrent = GardenPlantVisuals.HasCurrentPlant(state);
+            bool hasCurrent = !(albumFromPlantDemo && DebugAccess.Enabled && state.DebugPlant?.Archived==true) && GardenPlantVisuals.HasCurrentPlant(state);
             RefreshNewPlantAttempt(state);
             if (pendingPlantPhotoSource != current?.Recipe?.InstanceId)
             {
@@ -174,7 +188,7 @@ namespace CapstoneDesign.Runtime
         public void ShowPlantPhoto(string photoId)
         {
             if (!opened || !SaveActivePracticeDraft()) return;
-            var state = Service.Snapshot;
+            var state = AlbumView();
             var photo = state.PlantPhotos.FirstOrDefault(item => item.Id == photoId);
             if (photo == null) { ShowPlantAlbum(); return; }
             var root = BeginFigmaPage("plant-photo:" + photoId, () => ShowPlantPhoto(photoId), FigmaMissionUi.Background, true, "기록");
@@ -184,7 +198,12 @@ namespace CapstoneDesign.Runtime
             SetPlantAlbumNotice(false);
             Func<bool> current = () => isActiveAndEnabled && IsPlantPageCurrent(detailFrame, "plant-photo:" + photoId)
                 && !GardenMemoPopup.IsOpen && !GardenDetailSheet.IsOpen;
-            var back = FigmaMissionUi.HeaderBackButton(root, "‹ 사진첩", () => { if (current()) ReturnToPlantAlbum(); });
+            bool fromJournal = pageHistory.Count > 1 && pageHistory[pageHistory.Count - 2].Key == ActivityJournalScreen;
+            if (fromJournal && photoId.StartsWith("demo-photo:",StringComparison.Ordinal)) albumFromPlantDemo = true;
+            var back = FigmaMissionUi.HeaderBackButton(root, fromJournal ? "‹ 활동 일지" : "‹ 사진첩", () => {
+                if (!current()) return;
+                if (fromJournal) TryNavigateBack(); else ReturnToPlantAlbum();
+            });
             back.name = "PlantAlbum.DetailBack";
             var card = FigmaMissionUi.Box(root, "PlantAlbum.Detail", 24, 110, 342, 360, Color.white, 20);
             var name = FigmaMissionUi.Label(card, photo.DisplayName, 16, 8, 310, 28, 21, null, true, TextAnchor.MiddleCenter);

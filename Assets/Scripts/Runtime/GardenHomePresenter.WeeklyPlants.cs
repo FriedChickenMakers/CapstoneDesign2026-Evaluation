@@ -72,7 +72,7 @@ namespace CapstoneDesign.Runtime
                 &&ShouldTeachMemoryDisplay(state))BeginMemoryDisplayTutorial();
         }
 
-        internal bool ShouldTeachMemoryDisplay(GardenState state) => Application.isPlaying && memoryOverlay!=null
+        internal bool ShouldTeachMemoryDisplay(GardenState state) => !showingPlantDemo && Application.isPlaying && memoryOverlay!=null
             && memoryOverlay.HasEntries && state!=null && !string.IsNullOrEmpty(state.InstallationId)
             && state.DailyEmotionRecords.Count(record=>record.IsCompleted)==1
             && PlayerPrefs.GetString(MemoryTutorialKey,"")!=state.InstallationId;
@@ -120,6 +120,10 @@ namespace CapstoneDesign.Runtime
             memoryToggleHint.text=memoryOverlay.Showing?"눌러 감정 기록 끄기":"눌러 감정 기록 켜기";
             memoryToggleHint.gameObject.SetActive(memoryOverlay.HasEntries);
         }
+
+#if UNITY_EDITOR
+        public void RefreshMemoryLayoutForCapture() => memoryOverlay?.RefreshLayout();
+#endif
 
         public void SetMemoryPage(int page)
         {

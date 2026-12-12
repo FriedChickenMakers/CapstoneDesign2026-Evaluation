@@ -136,6 +136,8 @@ namespace CapstoneDesign.EditorTools
                     // Edit mode has no intervening LateUpdate after navigation.
                     foreach(var layout in home.homeCanvas.GetComponentsInChildren<CapstoneDesign.Prototype.PrototypeGardenPreviewLayout>())
                         layout.Apply();
+                    // Memory cards also normally reproject in LateUpdate after resizing.
+                    home.RefreshMemoryLayoutForCapture();
                     // Reactivated particle systems have no player LateUpdate in
                     // Editor captures; repopulate clouds after the final layout.
                     var sky=GardenSkyEnvironment.Ensure(home.gardenCamera,home.gardenVisuals.transform);

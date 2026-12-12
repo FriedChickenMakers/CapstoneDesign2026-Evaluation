@@ -26,7 +26,12 @@ static class FocusAdjustmentTests
         Check(service.Open(),"open "+service.LastError);Check(service.RefreshCycle(Array.Empty<string>()),"refresh cycle");return service;
     }
     static void Begin(GardenStateService service,string id,string code,int order=0)
-    {Check(service.BeginFocusSession(id,code,order),"select "+code+" "+service.LastError);Check(service.StartSession(id),"start "+code);}
+    {
+        if(service.CanBuySeed)
+            Check(service.BuySeed("synthetic-seed-"+id,service.CurrentPlantInstanceId,GardenSeedPolicy.Recommendation(service.Snapshot)),
+                "Choose the next seed before continuing: "+service.LastError);
+        Check(service.BeginFocusSession(id,code,order),"select "+code+" "+service.LastError);Check(service.StartSession(id),"start "+code);
+    }
     static void Finish(GardenStateService service,string id)
     {
         var definition=FocusMissionCatalog.FindForSession(Session(service,id));

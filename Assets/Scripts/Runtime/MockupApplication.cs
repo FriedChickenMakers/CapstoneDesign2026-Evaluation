@@ -27,6 +27,7 @@ namespace CapstoneDesign.Runtime
         [SerializeField] public GameObject legacyBottomNavigation;
         private bool presentationPrepared;
         private GameObject activePanel;
+        private bool settingsOpenedFromPlantDemo;
         private readonly List<GameObject> panelHistory = new List<GameObject>();
         private bool keyboardWasVisible;
 
@@ -34,7 +35,9 @@ namespace CapstoneDesign.Runtime
         {
             if(presentationPrepared)return;
             presentationPrepared=true;
+#if UNITY_EDITOR
             ParticipantCodeBadge.Ensure(transform);
+#endif
             var scaler=GetComponent<CanvasScaler>();
             if(scaler!=null){scaler.referenceResolution=new Vector2(720,1280);scaler.matchWidthOrHeight=.5f;}
             if(home==null)
@@ -90,9 +93,6 @@ namespace CapstoneDesign.Runtime
             // Registered collection must start on the initial garden screen,
             // without waiting for an optional mission or the settings page.
             if (Application.isPlaying) _ = PersonalizationClient.Instance;
-#if UNITY_ANDROID && !UNITY_EDITOR && CAPSTONE_PLAY_DISTRIBUTION
-            if (Application.isPlaying) AndroidPlatformBridge.InitializePlayUpdatePrompt();
-#endif
         }
 
         private void OnDestroy()
@@ -115,13 +115,29 @@ namespace CapstoneDesign.Runtime
 
         public void ShowIsland()
         {
-            SetActivePanel(islandPanel);
+            bool demo = activePanel != null && activePanel == activitiesPanel
+                && activitiesPanel.GetComponent<WeekOneQuestDemo>()?.ReturnToDemoFromActivity == true;
+            SetActivePanel(islandPanel, plantDemo: demo);
         }
 
-        public void ShowActivities()
+        public void ShowActivities() => OpenActivityPanel(true);
+
+        internal void OpenActivityPanel(bool rememberTab)
         {
-            SetActivePanel(activitiesPanel);
+            SetActivePanel(activitiesPanel, rememberTab: rememberTab);
             if(activePanel==activitiesPanel)activitiesPanel?.GetComponent<WeekOneQuestDemo>()?.OnActivitiesOpened();
+        }
+
+        public void ShowPlantDemoGarden()
+        {
+            if (DebugAccess.Enabled) SetActivePanel(islandPanel, plantDemo: true, rememberTab: false);
+        }
+
+        public void ShowPlantDemoControls()
+        {
+            if (!DebugAccess.Enabled) return;
+            SetActivePanel(activitiesPanel, rememberTab: false);
+            if (activePanel == activitiesPanel) activitiesPanel?.GetComponent<WeekOneQuestDemo>()?.ShowPlantDemoControls();
         }
 
         public void ShowDebugDailyLeaf()
@@ -191,7 +207,7 @@ namespace CapstoneDesign.Runtime
             activitiesPanel?.GetComponent<WeekOneQuestDemo>()?.SetStepSyncPaused(paused);
         }
 
-        private void SetActivePanel(GameObject selected)
+        private void SetActivePanel(GameObject selected, bool plantDemo = false, bool rememberTab = true)
         {
             GardenMemoPopup.TryCloseOpen();
             using var timing = UiPerformanceProbe.Measure("Navigation.SetActivePanel");
@@ -236,14 +252,19 @@ namespace CapstoneDesign.Runtime
             {
                 settingsPanel.SetActive(selected == settingsPanel);
             }
-            home?.Show(selected == islandPanel);
+            if (selected == settingsPanel && activePanel != settingsPanel)
+                settingsOpenedFromPlantDemo = activePanel == islandPanel && home?.ShowingPlantDemo == true;
+            home?.Show(selected == islandPanel, plantDemo);
             activePanel = selected;
             if (Application.isPlaying)
                 GardenMusicPlayer.Ensure().SetContext(selected == islandPanel ? GardenMusicContext.HomeGarden :
                     selected == activitiesPanel ? GardenMusicContext.Activity : GardenMusicContext.Settings);
-            int visited = panelHistory.IndexOf(selected);
-            if (visited >= 0) panelHistory.RemoveRange(visited + 1, panelHistory.Count - visited - 1);
-            else panelHistory.Add(selected);
+            if (rememberTab)
+            {
+                int visited = panelHistory.IndexOf(selected);
+                if (visited >= 0) panelHistory.RemoveRange(visited + 1, panelHistory.Count - visited - 1);
+                else panelHistory.Add(selected);
+            }
             if(loop!=null && loop.HasPendingFullReset)loop.ShowHome();
         }
 
@@ -254,12 +275,28 @@ namespace CapstoneDesign.Runtime
             if (growth != null && growth.IsPlaying && growth.IsPlantCompletion) { growth.Interrupt(); return true; }
             if(home?.IsMemorySpotlightActive==true)return true;
             if (GardenMemoPopup.TryCloseOpen()) return true;
+            if (activePanel == islandPanel && home?.ShowingPlantDemo == true)
+            {
+                if (DebugAccess.Enabled) ShowPlantDemoControls(); else ShowIsland();
+                return true;
+            }
             if (activePanel == settingsPanel && GetComponentInChildren<SensorRawDisplay>(true)?.CloseVisualDebug() == true) return true;
+            if (activePanel == settingsPanel && settingsOpenedFromPlantDemo)
+            {
+                settingsOpenedFromPlantDemo = false;
+                SetActivePanel(islandPanel, plantDemo: DebugAccess.Enabled);
+                return true;
+            }
             if (activePanel == activitiesPanel &&
                 activitiesPanel.GetComponent<WeekOneQuestDemo>()?.TryNavigateBack() == true) return true;
             if (panelHistory.Count > 1)
             {
-                SetActivePanel(panelHistory[panelHistory.Count - 2]);
+                var previous = panelHistory[panelHistory.Count - 2];
+                // The controls temporarily use the mission panel. A real visit to that
+                // tab must reopen the mission screen after the user leaves the demo.
+                if (previous == activitiesPanel && previous?.GetComponent<WeekOneQuestDemo>()?.CurrentScreen == WeekOneQuestDemo.PlantDemoPage)
+                    ShowActivities();
+                else SetActivePanel(previous);
                 return true;
             }
             if (activePanel != islandPanel) { ShowIsland(); return true; }

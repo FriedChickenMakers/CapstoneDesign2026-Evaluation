@@ -62,6 +62,7 @@ namespace CapstoneDesign.EditorTools
                     Measure("Garden to mission home", garden.MissionButton.onClick.Invoke);
                     Check(f.Ui.CurrentScreen == "home", "Normal mission tab returned to the home screen.");
                 }
+                CheckMissionOrderEditor(f, Check);
                 foreach (string id in new[]{"M11", "M15", "M03", "Photo"})
                 {
                     var settings = f.OpenMissionSettings();
@@ -182,10 +183,206 @@ namespace CapstoneDesign.EditorTools
                     Check(organs.Any(o=>o.OrganId==WeeklyPlants.FindMemory(grown,MemoryRecordKind.DailyEmotion,leaf.MemoId).OrganId),
                         "The saved demo memory appears on a renderable leaf after real growth.");
                 }
+                var plantSettings = f.OpenMissionSettings();
+                f.ClickControl(Control(plantSettings, "Settings.PlantDemo"));
+                Check(f.Ui.CurrentScreen == "debug-plant" && f.VisibleText.Contains("현재 정원의 잎 기록도 함께 보여요"),
+                    "Settings opens the controls and discloses that existing memories are visible.");
+                var staleGrow = Control(f.Ui, "PlantDemo.Grow").onClick;
+                DebugAccess.Exit();
+                staleGrow.Invoke();
+                Check(f.Service.Snapshot.DebugPlant == null, "A stale button cannot start a preview after debug is disabled.");
+                DebugAccess.Enter();
+                f.SetInput("시연 초안");
+                f.Click("PlantDemo.Species");
+                Check(f.Navigation.TryNavigateBack() && f.Ui.CurrentScreen == "debug-plant" && f.Input.text == "시연 초안",
+                    "Android Back from species selection preserves the draft and returns to the controls.");
+                f.Click("PlantDemo.Mood.편안함");
+                f.SetInput("시연 첫 번째 잎");
+                f.Capture("plant-demo-new-leaf", true);
+                f.Store.FailNextSaves = 1;
+                f.Click("PlantDemo.AddLeaf");
+                Check(f.Ui.CurrentScreen == "debug-plant" && f.Input.text == "시연 첫 번째 잎"
+                    && f.Service.Snapshot.DebugPlant == null, "A failed leaf save preserves the draft for retry.");
+                f.Click("PlantDemo.AddLeaf");
+                f.Click("PlantDemo.Grow");
+                f.SetInput("시연 두 번째 잎");
+                Check(f.Service.SelectDebugPlant(DebugGardenPlant.For(f.Service.Snapshot), "species:sunflower"), f.Service.LastError);
+                f.Click("PlantDemo.AddLeaf");
+                Check(f.VisibleText.Contains("식물 상태가 바뀌었어요") && f.Input.text == "시연 두 번째 잎"
+                    && f.Service.Snapshot.DebugPlant.Leaves.Count == 1, "A changed preview refreshes without saving or losing the draft.");
+                f.Click("PlantDemo.AddLeaf");
+                f.Capture("plant-demo-controls", true);
+                f.Click("PlantDemo.Species");
+                f.Capture("plant-demo-species", true);
+                f.Click("PlantDemo.Pick.species:lavender");
+                Check(f.Service.Snapshot.DebugPlant.Leaves.Count == 2, "A retry creates exactly one entry for its stage.");
+                f.Click("PlantDemo.History");
+                Check(f.VisibleText.Contains("시연 첫 번째 잎") && f.VisibleText.Contains("시연 두 번째 잎") && f.VisibleText.Contains("편안함"),
+                    "Both same-day entries are readable after selecting lavender.");
+                f.Capture("plant-demo-leaves", true);
+                f.Click("PlantDemo.Back");
+                for (int i = 0; i < 4; i++) f.Click("PlantDemo.Grow");
+                f.Click("PlantDemo.View");
+                Check(!f.Navigation.activitiesPanel.activeSelf && f.Service.Snapshot.DebugPlant.Recipe.SeedSpeciesId == "species:lavender"
+                    && f.Service.CoinBalance == coins && stamps == 0, "Garden preview opens without rewards or measurement stamps.");
+                // This fixture starts on Missions. The shipped scene starts with only Garden in its history.
+                var history = (List<GameObject>)typeof(MockupNavigation).GetField("panelHistory",
+                    BindingFlags.Instance | BindingFlags.NonPublic).GetValue(f.Navigation);
+                history.Clear();
+                foreach (bool fromMissions in new[] { false, true })
+                {
+                    f.Navigation.ShowIsland();
+                    if (fromMissions) f.Navigation.ShowActivities();
+                    var settings = f.OpenMissionSettings();
+                    f.ClickControl(Control(settings, "Settings.PlantDemo"));
+                    f.Click("PlantDemo.View");
+                    Check(f.Navigation.TryNavigateBack() && f.Navigation.activitiesPanel.activeSelf && f.Ui.CurrentScreen == "debug-plant",
+                        "Back from the garden preview returns to the controls.");
+                    Check(f.Navigation.TryNavigateBack() && f.Navigation.settingsPanel.activeSelf,
+                        "Back from the controls returns to settings.");
+                    Check(f.Navigation.TryNavigateBack(), "Back from settings returns to the tab that opened it.");
+                    if (fromMissions)
+                    {
+                        Check(f.Navigation.activitiesPanel.activeSelf && f.Ui.CurrentScreen == "home",
+                            "A genuine mission tab visit restores the mission home instead of stale controls.");
+                        Check(f.Navigation.TryNavigateBack(), "Back from the restored mission tab returns to the garden.");
+                    }
+                    Check(!f.Navigation.settingsPanel.activeSelf && !f.Navigation.activitiesPanel.activeSelf && !f.Navigation.TryNavigateBack(),
+                        "The normal garden is the navigation root after leaving the demo.");
+                    if (!fromMissions)
+                    {
+                        f.Navigation.ShowCourse();
+                        Check(f.Ui.CurrentScreen == "course", "The Records tab opens directly after the garden demo.");
+                        Check(f.Navigation.TryNavigateBack() && (!f.Navigation.activitiesPanel.activeSelf || f.Ui.CurrentScreen != "debug-plant"),
+                            "Back from Records does not reopen the closed demo.");
+                    }
+                }
             }
             catch (Exception exception) { result.error = exception.ToString(); }
             File.WriteAllText(Path.Combine(output, "demo-route-report.json"), JsonUtility.ToJson(result, true));
             EditorApplication.Exit(result.error == null ? 0 : 1);
+        }
+
+        static void CheckMissionOrderEditor(FocusMissionValidation.Fixture f, Action<bool, string> check)
+        {
+            Button Control(Component page, string name) =>
+                page.GetComponentsInChildren<Button>(false).Single(button => button.name == name);
+            var settings = f.OpenMissionSettings();
+            if (!DebugAccess.Enabled) f.ClickControl(settings.TestToolsToggleButton);
+            string[] previous = f.Ui.ReadDemoMissionOrder();
+            string savedGarden = StateCodec.Encode(f.Service.Snapshot);
+            try
+            {
+                f.Ui.ClearDemoMissionOrder();
+                f.ClickControl(Control(settings, "Settings.MissionDemoOrder"));
+                string[] rehearsal = {"P22", "M03", "P08", "M14", "P24", "M11"};
+                check(f.Ui.CurrentScreen == "mission-demo-order" && Control(f.Ui, "MissionOrder.Start").interactable
+                    && f.Ui.ReadDemoMissionOrder().SequenceEqual(rehearsal), "The three-day preset starts without manually filling any slot.");
+                for (int i = 0; i < rehearsal.Length; i++)
+                    check(Control(f.Ui, "MissionOrder.Slot." + (i + 1)).GetComponentInChildren<Text>().text.Contains(rehearsal[i]),
+                        "The displayed preset matches rehearsal slot " + (i + 1));
+                f.Capture("demo-mission-order", true);
+                f.Click("MissionOrder.Slot.1");
+                f.Click("MissionOrder.Additional");
+                f.Click("MissionOrder.Choose.M03");
+                f.Click("MissionOrder.Save");
+                var custom = (string[])rehearsal.Clone();
+                custom[0] = "M03";
+                check(!f.Ui.SaveDemoMissionOrder(new[]{"M99"}) && f.Ui.ReadDemoMissionOrder().SequenceEqual(custom),
+                    "Repeated codes are valid and incomplete edits preserve the saved order.");
+                f.Click("MissionOrder.Slot.6");
+                f.Click("MissionOrder.Basic");
+                f.Click("MissionOrder.Choose.P02");
+                f.Click("MissionOrder.Close");
+                f.Click("Focus.Debug.Order");
+                check(Control(f.Ui, "MissionOrder.Slot.6").GetComponentInChildren<Text>().text.Contains("M11"),
+                    "Reopening through the picker discards unsaved edits.");
+                f.Click("MissionOrder.Start");
+                check(f.Ui.IsMissionDebugActive && f.Ui.Service.Snapshot.Sessions.Any(s => s.MissionId == "free-mission:M03"),
+                    "Starting a saved custom order opens the selected first mission.");
+                f.Ui.RestoreMissionDebug();
+                f.Ui.ClearDemoMissionOrder();
+                f.Ui.StartDemoMissionOrder();
+                for (int i = 0; i < rehearsal.Length; i++)
+                {
+                    var session = f.Ui.Service.Snapshot.Sessions.Single(s => FocusMissionPolicy.IsActive(s));
+                    check(FocusMissionCatalog.FindForSession(session).Code == rehearsal[i], "Expected rehearsal slot " + (i + 1));
+                    f.Capture("filming-"+rehearsal[i]+"-intro",true);
+                    for (int step = 0; step < 18 && f.Ui.CurrentScreen == "focus-practice"; step++)
+                    {
+                        if (f.Ui.GetComponentsInChildren<FocusDrawingSurface>(false).Any(surface => !surface.ReadOnly)) f.DrawSyntheticStroke();
+                        var option = f.Ui.GetComponentsInChildren<Button>(false)
+                            .FirstOrDefault(b => b.interactable && b.name.StartsWith("Focus.Option.", StringComparison.Ordinal));
+                        if (step==2 || f.Ui.GetComponentsInChildren<FocusDrawingSurface>(false).Any(surface=>!surface.ReadOnly))
+                            f.Capture("filming-"+rehearsal[i]+"-practice",true);
+                        if (f.Has("Focus.Option.앱의 짧은 이야기")) f.Click("Focus.Option.앱의 짧은 이야기");
+                        else if (option != null)
+                        {
+                            bool textEntry = f.Input != null;
+                            f.ClickControl(option);
+                            if (textEntry && f.Has("Focus.IconAction") && f.Input != null) f.Click("Focus.IconAction");
+                        }
+                        else f.Click("Focus.IconAction");
+                    }
+                    if (f.Has("Photo.Skip")) f.Click("Photo.Skip");
+                    check(f.Ui.CurrentScreen == "focus-complete" && f.VisibleText.Contains($"{i / 2 + 1}일차 · 시연 {i + 1}/6 완료"),
+                        "Practice finished in the isolated sequence at slot " + (i + 1));
+                    if (i == rehearsal.Length - 1)
+                    {
+                        check(!f.Has("Focus.DebugNext"), "No seventh mission is offered.");
+                        f.Click("Focus.DebugExit");
+                    }
+                    else
+                    {
+                        var oldNext = Control(f.Ui, "Focus.DebugNext").onClick;
+                        f.Click("Focus.DebugNext");
+                        var nextService = f.Ui.Service;
+                        oldNext.Invoke();
+                        check(ReferenceEquals(f.Ui.Service, nextService), "A stale next button cannot skip a slot.");
+                    }
+                }
+                check(ReferenceEquals(f.Ui.Service, f.Service) && StateCodec.Encode(f.Service.Snapshot) == savedGarden,
+                    "Exiting the sixth mission restores the original service, progress, wallet and awards.");
+                CheckWalkOwnerAcrossRehearsal(f, check);
+            }
+            finally
+            {
+                f.Ui.RestoreMissionDebug();
+                if (previous.Length == 0) f.Ui.ClearDemoMissionOrder();
+                else f.Ui.SaveDemoMissionOrder(previous);
+                f.Ui.ShowHome();
+            }
+            check(StateCodec.Encode(f.Service.Snapshot) == savedGarden, "Editing and launching the order leaves the original garden untouched.");
+        }
+
+        static void CheckWalkOwnerAcrossRehearsal(FocusMissionValidation.Fixture f, Action<bool, string> check)
+        {
+            // Synthetic ownership marker only. No Android step sensor is connected in this fixture.
+            const string marker = "fixture-existing-P22-walk";
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var session = typeof(WeekOneQuestDemo).GetField("practiceWalkSession", flags);
+            var owner = typeof(WeekOneQuestDemo).GetField("practiceWalkOwner", flags);
+            var priorSession = session.GetValue(f.Ui);
+            var priorOwner = owner.GetValue(f.Ui);
+            try
+            {
+                session.SetValue(f.Ui, marker);
+                owner.SetValue(f.Ui, f.Service);
+                f.Ui.StartDemoMissionOrder();
+                f.Ui.TickStepSync();
+                check(f.Ui.IsMissionDebugActive && Equals(session.GetValue(f.Ui), marker)
+                    && ReferenceEquals(owner.GetValue(f.Ui), f.Service), "An active real walk retains sensor ownership during rehearsal.");
+                f.Navigation.ShowSettings();
+                check(!f.Ui.IsMissionDebugActive && ReferenceEquals(f.Ui.Service, f.Service)
+                    && Equals(session.GetValue(f.Ui), marker) && ReferenceEquals(owner.GetValue(f.Ui), f.Service),
+                    "Leaving rehearsal for Settings preserves the original walk counter and service.");
+            }
+            finally
+            {
+                f.Ui.RestoreMissionDebug(false);
+                session.SetValue(f.Ui, priorSession);
+                owner.SetValue(f.Ui, priorOwner);
+            }
         }
     }
 }

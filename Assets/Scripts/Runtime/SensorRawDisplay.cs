@@ -192,6 +192,32 @@ namespace CapstoneDesign.Runtime
             AddTestCoinsButton = RowControl(gardenTests, "코인 100개 추가", AddTestCoins);
             AddTestCoinsButton.name = "Settings.AddTestCoins";
             coinActionStatus = ActionLine(gardenTests);
+            var furnitureReset = Section(gardenTests,"Furniture reset confirmation","배치한 가구를 모두 치울까요?").gameObject;
+            furnitureReset.SetActive(false);
+            void CloseFurnitureReset()
+            {
+                furnitureReset.SetActive(false);
+                RefreshDisclosureSize(testToolsDisclosure);
+            }
+            Control(furnitureReset.transform,"가구만 초기화",()=>{
+                if (!furnitureReset.activeInHierarchy || !DebugAccess.Enabled || Loop==null || !Loop.HasOpenState || Loop.HasPendingFullReset || Loop.IsMissionDebugActive) return;
+                bool success=Loop.Service.ClearDebugFurniture();
+                if (success) { CloseFurnitureReset(); Loop.UpdateGarden(); }
+                coinActionStatus.text=success?"가구를 초기화했어요.":"초기화하지 못했어요. 다시 시도해 주세요.";
+                coinActionStatus.gameObject.SetActive(true);
+                RefreshMissionControls();
+            },true).name="Settings.ConfirmClearFurniture";
+            Control(furnitureReset.transform,"취소",CloseFurnitureReset).name="Settings.CancelClearFurniture";
+            var furnitureButton=RowControl(gardenTests,"정원 가구 초기화",()=>{
+                if (!DebugAccess.Enabled || Loop==null || !Loop.HasOpenState || Loop.HasPendingFullReset || Loop.IsMissionDebugActive) return;
+                CancelMissionReset();
+                CancelPlantReset();
+                furnitureReset.SetActive(true);
+                RefreshDisclosureSize(testToolsDisclosure);
+            });
+            furnitureButton.name="Settings.ClearFurniture";
+            furnitureButton.transform.SetSiblingIndex(furnitureReset.transform.GetSiblingIndex());
+            furnitureResetConfirmation=furnitureReset;
             Divider(gardenTests);
             ClearPlantButton = RowControl(gardenTests, "식물 초기화 (씨앗 없음)", RequestPlantReset);
             ClearPlantButton.name = "Settings.ClearPlant";
@@ -232,6 +258,7 @@ namespace CapstoneDesign.Runtime
             SetDisclosure(testToolsDisclosure, DebugAccess.Enabled, false);
             RefreshDebugAccess();
 
+#if UNITY_EDITOR
             Transform participation = Section(content, "Participant code section", "참여코드");
             participantCodeValue = Copy(participation, "연결 대기", 44, GardenUi.Ink);
             participantCodeValue.name = "Settings.ParticipantCode.Value";
@@ -249,6 +276,7 @@ namespace CapstoneDesign.Runtime
             });
             participantCodeCopy.name = "Settings.ParticipantCode.Copy";
             participantCodeCopyLabel = participantCodeCopy.GetComponentInChildren<Text>();
+#endif
 
 #if !CAPSTONE_PLAY_DISTRIBUTION
             AddListener(startServiceButton, StartService);
@@ -662,7 +690,11 @@ namespace CapstoneDesign.Runtime
         private void SetDisclosure(Disclosure section, bool expanded, bool animate, Button trigger = null)
         {
             if (section == null) return;
-            if (section == testToolsDisclosure && !expanded) CancelPlantReset();
+            if (section == testToolsDisclosure && !expanded)
+            {
+                CancelPlantReset();
+                furnitureResetConfirmation?.SetActive(false);
+            }
             if (section.Animation != null) { StopCoroutine(section.Animation); section.Animation = null; }
             section.Expanded = expanded;
             if (!expanded && EventSystem.current != null && EventSystem.current.currentSelectedGameObject != null
@@ -714,6 +746,7 @@ namespace CapstoneDesign.Runtime
         private void OnDisable()
         {
             CancelPlantReset();
+            furnitureResetConfirmation?.SetActive(false);
             if (plantResetActionStatus != null) plantResetActionStatus.gameObject.SetActive(false);
             GardenMusicPlayer.SaveVolume();
             if(Application.isPlaying)GardenSfxPlayer.SaveVolume();
@@ -795,6 +828,12 @@ namespace CapstoneDesign.Runtime
 
         public void OnSettingsOpened()
         {
+            // A remembered debug session can construct its disclosure while the settings canvas is inactive.
+            if (testToolsDisclosure?.Expanded == true && PrimaryScroll != null)
+            {
+                RefreshDisclosureSize(testToolsDisclosure);
+                LayoutRebuilder.ForceRebuildLayoutImmediate(PrimaryScroll.content);
+            }
             if (Loop != null && Loop.HasPendingFullReset) { RefreshMissionControls(); return; }
             Loop?.RequestStepSyncSoon();
             if (Application.platform != RuntimePlatform.Android ||
@@ -874,6 +913,7 @@ namespace CapstoneDesign.Runtime
         {
             if(!DebugAccess.Enabled)return;
             if(Loop==null || !Loop.HasOpenState)return;
+            furnitureResetConfirmation?.SetActive(false);
             CancelPlantReset();
             var state=Loop.Service.Snapshot;
             fullResetRequestId=Loop.HasPendingFullReset?state.FullResetRequestId:Guid.NewGuid().ToString("N");
@@ -931,6 +971,8 @@ namespace CapstoneDesign.Runtime
             RefreshMissionControls();
         }
 
+        GameObject furnitureResetConfirmation;
+
         void AddTestCoins()
         {
             if(!DebugAccess.Enabled)return;
@@ -944,6 +986,7 @@ namespace CapstoneDesign.Runtime
         {
             var loop = Loop;
             if (loop == null || !loop.CanDebugClearPlant) return;
+            furnitureResetConfirmation?.SetActive(false);
             CancelMissionReset();
             plantResetRequestId = Guid.NewGuid().ToString("N");
             plantResetExpectedId = loop.Service.CurrentPlantInstanceId;

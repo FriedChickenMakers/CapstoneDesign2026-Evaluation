@@ -127,9 +127,15 @@ namespace CapstoneDesign.Runtime
 
         public static int StageForGrowth(float growth) => GardenPlantVisuals.StageForGrowth(growth);
 
-        public void Show(bool visible)
+        bool showingPlantDemo;
+        internal bool ShowingPlantDemo => showingPlantDemo;
+        public void Show(bool visible) => Show(visible, false);
+
+        internal void Show(bool visible, bool plantDemo)
         {
-            if(!visible)HideMemoryDisplay();
+            bool nextDemo = visible && plantDemo && DebugAccess.Enabled;
+            if (!visible || showingPlantDemo != nextDemo) HideMemoryDisplay();
+            if (showingPlantDemo != nextDemo) showingPlantDemo = nextDemo;
             if(!visible && backgroundPreview!=null && backgroundPreview.gameObject.activeInHierarchy)
                 rememberedAngles=backgroundPreview.orbit?.Angles;
             ConfigureNavigation();
@@ -638,7 +644,9 @@ namespace CapstoneDesign.Runtime
             }
             // The service owns persistence. This detached snapshot also supports
             // unpaid previews without changing the saved recipe or wallet.
-            GardenPlantVisuals.Sync(saved);
+            if (showingPlantDemo && !DebugAccess.Enabled) { HideMemoryDisplay(); showingPlantDemo = false; }
+            if (showingPlantDemo) saved = DebugGardenPlant.For(saved).Project(saved);
+            else GardenPlantVisuals.Sync(saved);
             BindCurrentPlant(saved);
             bool hasCurrent=GardenPlantVisuals.HasCurrentPlant(saved);
             bool plantCompleted = hasCurrent && GardenPlantVisuals.IsCompleted(saved);
@@ -647,7 +655,7 @@ namespace CapstoneDesign.Runtime
             BindMemoryDisplay(saved);
             RetirePaperMemos();
             if (date != null) date.text = CurrentDateText();
-            SetPlantTitle(hasCurrent ? VisiblePlantName(RenderedRecipe, plantCompleted, growth) : "새 식물을 기다려요", plantCompleted);
+            SetPlantTitle(showingPlantDemo && hasCurrent ? "시연 · " + GardenPlantVisuals.SpeciesName(RenderedRecipe) : hasCurrent ? VisiblePlantName(RenderedRecipe, plantCompleted, growth) : "새 식물을 기다려요", plantCompleted);
             if (guide != null) guide.text = saved.Coins.ToString("N0");
             if(coinBalanceIcon!=null)coinBalanceIcon.gameObject.SetActive(IsGardenVisible);
             LayoutCoinBalance();
@@ -779,8 +787,9 @@ namespace CapstoneDesign.Runtime
         void OpenSettings() => navigation?.ShowSettings();
         void OpenShop()
         {
-            navigation?.ShowActivities();
-            activity?.ShowShop();
+            bool fromDemo = showingPlantDemo && DebugAccess.Enabled;
+            navigation?.OpenActivityPanel(rememberTab: !fromDemo);
+            activity?.ShowShop(fromDemo);
         }
 
         void RefreshAdditions(GardenState saved)

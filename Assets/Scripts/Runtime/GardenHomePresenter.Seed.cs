@@ -8,6 +8,7 @@ namespace CapstoneDesign.Runtime
     public sealed partial class GardenHomePresenter
     {
         public Button PlantSeedButton { get; private set; }
+        Button plantDemoShortcut;
         TMP_Text seedActionLabel, seedActionNotice;
         GardenThemeSurface seedActionSurface;
         RectTransform albumActionFace;
@@ -44,6 +45,18 @@ namespace CapstoneDesign.Runtime
             node.AddComponent<FocusControlFeedback>().Control=PlantSeedButton;
             GardenSfxButton.Attach(PlantSeedButton);
             node.SetActive(false);
+
+            var shortcut=new GameObject("Garden.PlantDemoControls",typeof(RectTransform),typeof(Image),typeof(Button));
+            shortcut.transform.SetParent(parent,false);
+            GardenUi.Round(shortcut.GetComponent<Image>(),new Color32(56,78,53,235));
+            plantDemoShortcut=shortcut.GetComponent<Button>();
+            plantDemoShortcut.targetGraphic=shortcut.GetComponent<Image>();
+            CreateSeedActionLabel(shortcut.transform,"PlantDemoShortcut.Label",26).text="식물 시연 조작";
+            plantDemoShortcut.onClick.AddListener(()=>{
+                if(DebugAccess.Enabled && SeedActionsOnHome && !GardenMemoPopup.IsOpen)navigation?.ShowPlantDemoControls();
+            });
+            GardenSfxButton.Attach(plantDemoShortcut);
+            shortcut.SetActive(false);
 
             var error=new GameObject("Seed action notice",typeof(RectTransform),typeof(Image));
             error.transform.SetParent(parent,false);
@@ -107,7 +120,13 @@ namespace CapstoneDesign.Runtime
         {
             if(!SeedActionsOnHome || GardenMemoPopup.IsOpen || activity==null || !activity.HasOpenState
                 || activity.SeedPlantingInProgress)return;
-            if(activity.CanMoveCurrentPlantToAlbum)activity.MoveCurrentPlantToAlbum();
+            if(showingPlantDemo)
+            {
+                if(!DebugAccess.Enabled)return;
+                if(RenderedRecipe?.Mature==true)activity.MoveDemoPlantToAlbum();
+                else if(RenderedRecipe==null)navigation?.ShowPlantDemoControls();
+            }
+            else if(activity.CanMoveCurrentPlantToAlbum)activity.MoveCurrentPlantToAlbum();
             else if(activity.CanPlantRecommendedSeed)activity.PlantRecommendedSeed();
             else if(activity.CanApplyStoredPlantGrowth)activity.ApplyStoredPlantGrowth();
             // The controller owns persistence, navigation and the reveal timing.
@@ -121,9 +140,9 @@ namespace CapstoneDesign.Runtime
             if(PlantSeedButton==null)return;
             bool ready=activity!=null && activity.HasOpenState;
             bool busy=ready && activity.SeedPlantingInProgress;
-            bool move=ready && !busy && activity.CanMoveCurrentPlantToAlbum;
-            bool plant=ready && !busy && !move && activity.CanPlantRecommendedSeed;
-            bool apply=ready && !busy && !move && !plant && activity.CanApplyStoredPlantGrowth;
+            bool move=ready && !busy && (showingPlantDemo ? DebugAccess.Enabled && RenderedRecipe?.Mature==true : activity.CanMoveCurrentPlantToAlbum);
+            bool plant=ready && !busy && !move && (showingPlantDemo ? DebugAccess.Enabled && RenderedRecipe==null : activity.CanPlantRecommendedSeed);
+            bool apply=ready && !busy && !move && !plant && !showingPlantDemo && activity.CanApplyStoredPlantGrowth;
             bool paired=SeedActionsOnHome && (move || plant || apply);
             PlantSeedButton.gameObject.SetActive(paired);
             PlantSeedButton.interactable=paired && !GardenMemoPopup.IsOpen;
@@ -149,6 +168,13 @@ namespace CapstoneDesign.Runtime
                 rect.sizeDelta=new Vector2(GardenActionWidth,GardenActionHeight);
             }
 
+            bool shortcutVisible=SeedActionsOnHome && ready && DebugAccess.Enabled;
+            plantDemoShortcut.gameObject.SetActive(shortcutVisible);
+            plantDemoShortcut.interactable=!busy && !GardenMemoPopup.IsOpen;
+            var shortcutRect=(RectTransform)plantDemoShortcut.transform;
+            shortcutRect.anchorMin=shortcutRect.anchorMax=shortcutRect.pivot=new Vector2(.5f,0);
+            shortcutRect.sizeDelta=new Vector2(width,Mathf.Max(72,MinimumActionHeight(parent)));
+            shortcutRect.anchoredPosition=new Vector2(0,GardenActionBottom+height+12);
             bool showError=paired && !string.IsNullOrWhiteSpace(activity.SeedPlantingError);
             var noticeRect=(RectTransform)seedActionNotice.transform.parent;
             noticeRect.gameObject.SetActive(showError);
@@ -157,10 +183,10 @@ namespace CapstoneDesign.Runtime
                 seedActionNotice.text=move?"사진첩으로 옮기지 못했어요.\n다시 눌러 주세요.":apply
                     ?"성장을 반영하지 못했어요.\n다시 눌러 주세요.":"씨앗을 심지 못했어요.\n다시 눌러 주세요.";
                 noticeRect.anchorMin=noticeRect.anchorMax=noticeRect.pivot=new Vector2(.5f,0);
-                noticeRect.anchoredPosition=new Vector2(0,GardenActionBottom+height+12);
+                noticeRect.anchoredPosition=new Vector2(0,GardenActionBottom+height+12+(shortcutVisible?shortcutRect.sizeDelta.y+8:0));
                 noticeRect.sizeDelta=new Vector2(Mathf.Min(624,Mathf.Max(0,available-96)),84);
             }
-            backgroundPreview.lowerBoundary=showError?noticeRect:(RectTransform)shopButton.transform;
+            backgroundPreview.lowerBoundary=showError?noticeRect:shortcutVisible?shortcutRect:(RectTransform)shopButton.transform;
         }
 
         void RefreshSeedActionAppearance(bool move,bool apply)
