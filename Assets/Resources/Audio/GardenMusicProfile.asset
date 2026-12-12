@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: be667233d661438797f4ae72e7dab467, type: 3}
   m_Name: GardenMusicProfile
   m_EditorClassIdentifier:
-  homeGarden: {fileID: 0}
-  activity: {fileID: 0}
-  settings: {fileID: 0}
-  night: {fileID: 0}
+  homeGarden: {fileID: 8300000, guid: cdf5bc95b1d643edac3a8dfe88cfe81d, type: 3}
+  activity: {fileID: 8300000, guid: cdf5bc95b1d643edac3a8dfe88cfe81d, type: 3}
+  settings: {fileID: 8300000, guid: cdf5bc95b1d643edac3a8dfe88cfe81d, type: 3}
+  night: {fileID: 8300000, guid: c3d55e93bbca4d9884fa626ffeab3acb, type: 3}
   volume: 0.25
   crossfadeSeconds: 8

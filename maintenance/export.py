@@ -21,7 +21,7 @@ PRIVATE_NAMES = {"capstone-enrollment-config.json", "telemetry-build.json", "tel
 PRODUCT_ROOTS = UNITY | {"scripts", "server", "tests"}
 INTERNAL_PATHS = {"scripts/README.md", "scripts/fetch-play-rc8.ps1", "server/ANALYTICS.md",
                   "server/OPERATIONS.md", "server/README.md"}
-WITHHELD_AUDIO = {"GardenTheme.ogg", "GardenNightTheme.ogg", "P24-story.wav"}
+WITHHELD_AUDIO = {"P24-story.wav"}
 
 
 def replace_one(text, pattern, replacement):
@@ -62,9 +62,6 @@ def public_text(name, text, version):
         return replace_one(text, r'^            Transform participation = Section\(content, "Participant code section",[\s\S]*?'
                            r'participantCodeCopyLabel = participantCodeCopy.GetComponentInChildren<Text>\(\);$',
                            r'#if UNITY_EDITOR\n\g<0>\n#endif')
-    if name.endswith("/GardenMusicProfile.asset"):
-        for key in ("homeGarden", "activity", "settings", "night"):
-            text = replace_one(text, rf'^(  {key}: )\{{fileID: 8300000, guid: [a-f0-9]{{32}}, type: 3\}}$', r'\1{fileID: 0}')
     if name == "ProjectSettings/ProjectSettings.asset":
         for pattern, replacement in [
             (r'^    Android: com\.[a-z][a-z0-9.]+$', '    Android: com.capstonedesign2026.evaluation'),
@@ -134,7 +131,7 @@ def main():
                 src = regular_under(unity if path.parts[0] in UNITY else source, name)
             dst.parent.mkdir(parents=True, exist_ok=True)
             if name in {'.gitattributes', 'Assets/Scripts/Runtime/DebugAccess.cs', 'Assets/Scripts/Runtime/SensorRawDisplay.cs',
-                        'Assets/Resources/Audio/GardenMusicProfile.asset', 'ProjectSettings/ProjectSettings.asset',
+                        'ProjectSettings/ProjectSettings.asset',
                         'Assets/Scripts/Runtime/MockupApplication.cs', 'Assets/Scripts/Runtime/PersonalizationClient.cs'}:
                 dst.write_text(public_text(name, src.read_text(), args.version))
                 shutil.copymode(src, dst)

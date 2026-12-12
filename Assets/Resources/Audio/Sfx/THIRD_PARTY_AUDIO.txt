@@ -1,7 +1,8 @@
 Third-party sound effects
 Retrieved and adapted 2026-11-12.
 
-All nine WAV files in this folder are adaptations of CC0-1.0 source effects.
+Nine of the ten WAV files in this folder are adaptations of CC0-1.0 source effects.
+PlantCompletion.wav is an original synthesized chime, documented in SOURCES.json.
 CC0-1.0: https://creativecommons.org/publicdomain/zero/1.0/
 Legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode.en
 CC0 permits copying, modification and commercial redistribution without required attribution.

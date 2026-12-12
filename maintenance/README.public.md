@@ -22,7 +22,7 @@ UNITY_BIN="/path/to/Unity/Editor/Unity" bash scripts/build-android.sh
 
 Editor에서는 빌드 대상을 Android로 전환하고 **Capstone → Evaluation → Build Android APK**를 사용합니다. 결과는 `Builds/mind-garden-evaluation.apk`입니다. 첫 빌드에는 공개 Unity·Gradle 의존성을 다운로드할 인터넷 연결과 Unity 라이선스가 필요합니다. Android 도구가 빌드하는 컴퓨터의 기본 디버그 키로 서명합니다. 앱 ID는 `com.capstonedesign2026.evaluation`이며 참가자용 베타 앱과 별도로 설치됩니다. 평가본은 운영 참가자 자동 등록 설정을 읽거나 번들에 넣지 않습니다.
 
-**Capstone Mockup**, **Capstone Prototype** 메뉴와 개발용 전체 QA에는 이전 배포판의 시연 제한과 원본 음원을 확인하는 항목이 남아 있습니다. 평가본은 위 **Evaluation** 메뉴와 아래 개별 검사로 확인합니다.
+**Capstone Mockup**, **Capstone Prototype** 메뉴와 개발용 전체 QA에는 이전 배포판의 시연 제한을 확인하는 항목이 남아 있습니다. 평가본은 위 **Evaluation** 메뉴와 아래 개별 검사로 확인합니다.
 
 ## 휴대폰에서 시연하기
 
@@ -76,7 +76,9 @@ bash scripts/test-debug-garden-plant.sh
 
 ## 평가용 사본의 차이
 
-운영 환경의 참가 등록 설정과 서명 키, 참여자 자료, 운영 설문과 문의 링크, 실제 시연 비밀번호 검증값은 제외했습니다. 독립 실행용 서버 검사에는 합성 데이터를 사용합니다. 배경 음악 두 곡과 P24 낭독의 원본 재배포 범위는 미확인으로, 이 사본에서는 해당 음원이 재생되지 않습니다. 원래 음원이 쓰이는 위치는 `docs/AUDIO_CUES.md`에 기록돼 있습니다.
+운영 환경의 참가 등록 설정과 서명 키, 참여자 자료, 운영 설문과 문의 링크, 실제 시연 비밀번호 검증값은 제외했습니다. 독립 실행용 서버 검사에는 합성 데이터를 사용합니다.
+
+낮과 밤의 배경 음악 두 곡과 효과음 10개를 포함했습니다. 설정에서 음악과 효과음의 음량을 따로 조절할 수 있습니다. 프로젝트용으로 제공받은 배경 음악에는 효과음의 CC0 조건이 적용되지 않습니다. 별도 낭독 음원인 P24는 재배포 범위가 확인되지 않아 **이야기 글 보기**로 진행합니다. [음향 배치표](docs/AUDIO_CUES.md)에서 소리가 나는 동작을 확인할 수 있습니다.
 
 텍스처·모델·글꼴·효과음에 동봉된 개별 라이선스와 저작권 고지를 유지합니다. 글꼴은 `docs/UI_FONT_ATTRIBUTION.md`, 효과음은 `Assets/Resources/Audio/Sfx/THIRD_PARTY_AUDIO.txt`에서 출처를 확인할 수 있습니다.
 

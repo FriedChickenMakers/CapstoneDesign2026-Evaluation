@@ -1047,6 +1047,10 @@ Assets/Resources.meta
 Assets/Resources/Audio.meta
 Assets/Resources/Audio/GardenMusicProfile.asset
 Assets/Resources/Audio/GardenMusicProfile.asset.meta
+Assets/Resources/Audio/GardenNightTheme.ogg
+Assets/Resources/Audio/GardenNightTheme.ogg.meta
+Assets/Resources/Audio/GardenTheme.ogg
+Assets/Resources/Audio/GardenTheme.ogg.meta
 Assets/Resources/Audio/Sfx.meta
 Assets/Resources/Audio/Sfx/Error.wav
 Assets/Resources/Audio/Sfx/Error.wav.meta
